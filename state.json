@@ -592,8 +592,8 @@
       "sha256": "4039802fb5cb2ee54c11a30f6d98a4aeca8fb36fc122717cf9bebbb02d675a44",
       "published_sha1": null,
       "manifest_hash": null,
-      "failures": 1,
-      "status": "failing"
+      "failures": 0,
+      "status": "ok"
     },
     "page:korporativnoy-seti": {
       "url": "https://ncl.pki.gov.kz/download.php",
