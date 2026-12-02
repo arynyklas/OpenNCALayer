@@ -747,13 +747,10 @@ mod tests {
                 .unwrap()
                 .contains("Bart Massey")
         );
-        let err = copy_bundled_licenses(
-            dir.path(),
-            &[("libxcb-COPYING", &[missing_s], None)],
-            &dst,
-        )
-        .unwrap_err()
-        .to_string();
+        let err =
+            copy_bundled_licenses(dir.path(), &[("libxcb-COPYING", &[missing_s], None)], &dst)
+                .unwrap_err()
+                .to_string();
         assert!(err.contains("libxcb-COPYING"), "{err}");
     }
 }
