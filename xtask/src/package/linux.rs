@@ -51,15 +51,18 @@ pub const BUNDLED: [&str; 3] = [
     "libxcb-xkb.so.1",
 ];
 
-/// Licence files of [`BUNDLED`] libraries in the build container, copied into the AppDir
-/// next to our own documents: `(destination file name, candidate paths on disk)`.
-const BUNDLED_LICENSES: [(&str, &[&str]); 2] = [
+/// Licence files of [`BUNDLED`] libraries, copied into the AppDir next to our own documents:
+/// `(destination file name, candidate system paths, optional workspace-relative fallback)`.
+/// AlmaLinux 8's `libxcb-1.13.1-1.el8` RPM ships no `COPYING` file, so the verbatim upstream
+/// `COPYING` from `libxcb 1.13.1` lives in `xtask/assets/linux/libxcb-COPYING`.
+const BUNDLED_LICENSES: [(&str, &[&str], Option<&str>); 2] = [
     (
         "libxkbcommon-LICENSE",
         &[
             "/usr/share/licenses/libxkbcommon/LICENSE",
             "/usr/share/doc/libxkbcommon0/copyright",
         ],
+        None,
     ),
     (
         "libxcb-COPYING",
@@ -67,6 +70,7 @@ const BUNDLED_LICENSES: [(&str, &[&str]); 2] = [
             "/usr/share/licenses/libxcb/COPYING",
             "/usr/share/doc/libxcb-xkb1/copyright",
         ],
+        Some("xtask/assets/linux/libxcb-COPYING"),
     ),
 ];
 
@@ -357,6 +361,7 @@ pub fn appdir(root: &Path, bin: &Path, version: &Version, out: &Path) -> anyhow:
     )?;
     super::copy_docs(root, &out.join("usr/share/doc/openncalayer"))?;
     copy_bundled_licenses(
+        root,
         &BUNDLED_LICENSES,
         &out.join("usr/share/doc/openncalayer/licenses"),
     )?;
@@ -379,20 +384,25 @@ pub fn appdir(root: &Path, bin: &Path, version: &Version, out: &Path) -> anyhow:
 }
 
 /// Copies the licence file of each bundled system library into `dir`, picking the first
-/// existing candidate path for each entry.
-fn copy_bundled_licenses(entries: &[(&str, &[&str])], dir: &Path) -> anyhow::Result<()> {
-    for &(dst_name, candidates) in entries {
+/// existing system candidate or, if none exists, the workspace-relative fallback under `root`.
+fn copy_bundled_licenses(
+    root: &Path,
+    entries: &[(&str, &[&str], Option<&str>)],
+    dir: &Path,
+) -> anyhow::Result<()> {
+    for &(dst_name, candidates, fallback) in entries {
         let found = candidates
             .iter()
-            .map(Path::new)
+            .map(PathBuf::from)
+            .chain(fallback.map(|rel| root.join(rel)))
             .find(|path| path.is_file())
             .with_context(|| {
                 format!(
-                    "licence file for {dst_name} not found in {}",
+                    "licence file for {dst_name} not found in {} (fallback: {fallback:?})",
                     candidates.join(", ")
                 )
             })?;
-        copy(found, &dir.join(dst_name))?;
+        copy(&found, &dir.join(dst_name))?;
         set_mode(&dir.join(dst_name), 0o644)?;
     }
     Ok(())
@@ -715,14 +725,35 @@ mod tests {
         let dst = dir.path().join("out");
         let missing_s = missing.to_str().unwrap();
         let src_s = src.to_str().unwrap();
-        copy_bundled_licenses(&[("libxkbcommon-LICENSE", &[missing_s, src_s])], &dst).unwrap();
+        copy_bundled_licenses(
+            &oncl_testkit::workspace_root(),
+            &[
+                ("libxkbcommon-LICENSE", &[missing_s, src_s], None),
+                (
+                    "libxcb-COPYING",
+                    &[missing_s],
+                    Some("xtask/assets/linux/libxcb-COPYING"),
+                ),
+            ],
+            &dst,
+        )
+        .unwrap();
         assert_eq!(
             fs::read_to_string(dst.join("libxkbcommon-LICENSE")).unwrap(),
             "MIT License"
         );
-        let err = copy_bundled_licenses(&[("libxcb-COPYING", &[missing_s])], &dst)
-            .unwrap_err()
-            .to_string();
+        assert!(
+            fs::read_to_string(dst.join("libxcb-COPYING"))
+                .unwrap()
+                .contains("Bart Massey")
+        );
+        let err = copy_bundled_licenses(
+            dir.path(),
+            &[("libxcb-COPYING", &[missing_s], None)],
+            &dst,
+        )
+        .unwrap_err()
+        .to_string();
         assert!(err.contains("libxcb-COPYING"), "{err}");
     }
 }
