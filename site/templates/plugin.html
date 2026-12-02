@@ -85,5 +85,6 @@
 {%- endif %}
 <h2>{{ trans(key="plugin_install", lang=lang) }}</h2>
 <p>{{ trans(key="plugin_install_text", lang=lang) }} <a href="https://github.com/arynyklas/OpenNCALayer/blob/main/docs/user/plugins.md">{{ trans(key="plugin_install_link", lang=lang) }}</a></p>
+<p class="note">{{ trans(key="plugins_disclaimer", lang=lang) }} <a href="https://github.com/arynyklas/OpenNCALayer/blob/main/plugins/THIRD-PARTY.txt">{{ trans(key="plugins_third_party", lang=lang) }}</a></p>
 <p><a href="{{ get_url(path='@/plugins/_index.md', lang=lang) }}#{{ plugin.symname }}">{{ trans(key="plugin_back", lang=lang) }}</a></p>
 {% endblock main %}

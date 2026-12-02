@@ -179,6 +179,9 @@ msgstr "Нұсқа {} (коммит {})"
 msgid "Licensed under the Apache License, Version 2.0."
 msgstr "Лицензия: Apache License, Version 2.0."
 
+msgid "Independent project, not affiliated with NCA RK. Not a certified cryptographic tool (SKZI) in Kazakhstan."
+msgstr "Тәуелсіз жоба, ҚР ҰКО-мен байланысты емес. ҚР-да сертификатталған КАҚҚ болып табылмайды."
+
 msgid "Modules"
 msgstr "Модульдер"
 

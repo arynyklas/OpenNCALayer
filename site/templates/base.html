@@ -34,7 +34,8 @@
 {% block main %}{% endblock main %}
 </main>
 <footer>
-<p>{{ trans(key="footer_license", lang=lang) }} <a href="https://github.com/arynyklas/OpenNCALayer/">{{ trans(key="footer_repo", lang=lang) }}</a> · <a href="https://t.me/OpenNCALayer">{{ trans(key="footer_chat", lang=lang) }}</a></p>
+<p>{{ trans(key="footer_disclaimer", lang=lang) }}</p>
+<p>{{ trans(key="footer_license", lang=lang) }} <a href="{{ get_url(path='@/privacy/_index.md', lang=lang) }}">{{ trans(key="footer_privacy", lang=lang) }}</a> · <a href="https://github.com/arynyklas/OpenNCALayer/">{{ trans(key="footer_repo", lang=lang) }}</a> · <a href="https://t.me/OpenNCALayer">{{ trans(key="footer_chat", lang=lang) }}</a></p>
 </footer>
 </body>
 </html>

@@ -245,6 +245,7 @@ jobs:
             cp "$BIN/openncalayer" "$BIN/nmhost" "dist/$name/"
           fi
           cp README.md LICENSE NOTICE "dist/$name/"
+          cp crates/oncl-ui/assets/THIRD-PARTY.txt "dist/$name/THIRD-PARTY.txt"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
             7z a -tzip "$name.zip" "$name" > /dev/null

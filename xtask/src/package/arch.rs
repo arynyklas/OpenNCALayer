@@ -114,7 +114,7 @@ pkgrel={pkgrel}
 pkgdesc='{PKGDESC}'
 arch=('x86_64')
 url='{URL}'
-license=('Apache-2.0')
+license=('Apache-2.0' 'LicenseRef-Slint-Royalty-free-2.0')
 depends=({depends})
 optdepends=({optdepends})
 provides=('openncalayer')
@@ -140,6 +140,7 @@ package() {{
   install -Dm644 openncalayer.desktop "$pkgdir/usr/share/applications/openncalayer.desktop"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+  install -Dm644 THIRD-PARTY.txt "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY.txt"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }}
 "#,
@@ -167,6 +168,7 @@ package() {{
         field("install", INSTALL);
         field("arch", "x86_64");
         field("license", "Apache-2.0");
+        field("license", "LicenseRef-Slint-Royalty-free-2.0");
         for depend in DEPENDS {
             field("depends", depend);
         }

@@ -258,7 +258,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(indexes, 5);
+        assert_eq!(indexes, 6);
     }
 
     #[test]

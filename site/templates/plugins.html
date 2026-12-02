@@ -2,6 +2,7 @@
 {% block main %}
 <h1>{{ section.title }}</h1>
 <p class="lead">{{ trans(key="plugins_lead", lang=lang) }}</p>
+<p class="note">{{ trans(key="plugins_disclaimer", lang=lang) }} <a href="https://github.com/arynyklas/OpenNCALayer/blob/main/plugins/THIRD-PARTY.txt">{{ trans(key="plugins_third_party", lang=lang) }}</a></p>
 {% include "parts/channels.html" %}
 <div class="table" role="region" aria-labelledby="ports-caption" tabindex="0">
 <table class="ports">

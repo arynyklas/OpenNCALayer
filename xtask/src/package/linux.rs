@@ -51,6 +51,29 @@ pub const BUNDLED: [&str; 3] = [
     "libxcb-xkb.so.1",
 ];
 
+/// Licence files of [`BUNDLED`] libraries, copied into the AppDir next to our own documents:
+/// `(destination file name, candidate system paths, optional workspace-relative fallback)`.
+/// AlmaLinux 8's `libxcb-1.13.1-1.el8` RPM ships no `COPYING` file, so the verbatim upstream
+/// `COPYING` from `libxcb 1.13.1` lives in `xtask/assets/linux/libxcb-COPYING`.
+const BUNDLED_LICENSES: [(&str, &[&str], Option<&str>); 2] = [
+    (
+        "libxkbcommon-LICENSE",
+        &[
+            "/usr/share/licenses/libxkbcommon/LICENSE",
+            "/usr/share/doc/libxkbcommon0/copyright",
+        ],
+        None,
+    ),
+    (
+        "libxcb-COPYING",
+        &[
+            "/usr/share/licenses/libxcb/COPYING",
+            "/usr/share/doc/libxcb-xkb1/copyright",
+        ],
+        Some("xtask/assets/linux/libxcb-COPYING"),
+    ),
+];
+
 /// Libraries every desktop distribution has, as the AppImage exclude list says; the host's
 /// copies must be used (glibc, the graphics and font stacks, D-Bus).
 pub const HOST_LIBS: [&str; 24] = [
@@ -337,6 +360,11 @@ pub fn appdir(root: &Path, bin: &Path, version: &Version, out: &Path) -> anyhow:
         &out.join("usr/share/icons/hicolor/32x32/apps/openncalayer.png"),
     )?;
     super::copy_docs(root, &out.join("usr/share/doc/openncalayer"))?;
+    copy_bundled_licenses(
+        root,
+        &BUNDLED_LICENSES,
+        &out.join("usr/share/doc/openncalayer/licenses"),
+    )?;
 
     check_appdir(out)?;
     for file in files_in(&usr_bin)?.into_iter().chain(files_in(&usr_lib)?) {
@@ -352,6 +380,31 @@ pub fn appdir(root: &Path, bin: &Path, version: &Version, out: &Path) -> anyhow:
     let printed = version_of(&mut Command::new(&apprun))?;
     check_version(&printed, version)?;
     println!("{}: {printed}", apprun.display());
+    Ok(())
+}
+
+/// Copies the licence file of each bundled system library into `dir`, picking the first
+/// existing system candidate or, if none exists, the workspace-relative fallback under `root`.
+fn copy_bundled_licenses(
+    root: &Path,
+    entries: &[(&str, &[&str], Option<&str>)],
+    dir: &Path,
+) -> anyhow::Result<()> {
+    for &(dst_name, candidates, fallback) in entries {
+        let found = candidates
+            .iter()
+            .map(PathBuf::from)
+            .chain(fallback.map(|rel| root.join(rel)))
+            .find(|path| path.is_file())
+            .with_context(|| {
+                format!(
+                    "licence file for {dst_name} not found in {} (fallback: {fallback:?})",
+                    candidates.join(", ")
+                )
+            })?;
+        copy(&found, &dir.join(dst_name))?;
+        set_mode(&dir.join(dst_name), 0o644)?;
+    }
     Ok(())
 }
 
@@ -661,5 +714,43 @@ mod tests {
         assert!(check_version("openncalayer 0.1.9", &version).is_err());
         let overlap: Vec<_> = BUNDLED.iter().filter(|l| HOST_LIBS.contains(l)).collect();
         assert!(overlap.is_empty(), "{overlap:?}");
+    }
+
+    #[test]
+    fn bundled_licenses_are_copied_from_first_existing_candidate() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src-license");
+        fs::write(&src, "MIT License").unwrap();
+        let missing = dir.path().join("missing-license");
+        let dst = dir.path().join("out");
+        let missing_s = missing.to_str().unwrap();
+        let src_s = src.to_str().unwrap();
+        copy_bundled_licenses(
+            &oncl_testkit::workspace_root(),
+            &[
+                ("libxkbcommon-LICENSE", &[missing_s, src_s], None),
+                (
+                    "libxcb-COPYING",
+                    &[missing_s],
+                    Some("xtask/assets/linux/libxcb-COPYING"),
+                ),
+            ],
+            &dst,
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.join("libxkbcommon-LICENSE")).unwrap(),
+            "MIT License"
+        );
+        assert!(
+            fs::read_to_string(dst.join("libxcb-COPYING"))
+                .unwrap()
+                .contains("Bart Massey")
+        );
+        let err =
+            copy_bundled_licenses(dir.path(), &[("libxcb-COPYING", &[missing_s], None)], &dst)
+                .unwrap_err()
+                .to_string();
+        assert!(err.contains("libxcb-COPYING"), "{err}");
     }
 }

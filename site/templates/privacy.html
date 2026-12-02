@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>{{ section.title }}</h1>
+<p class="lead">{{ trans(key="privacy_lead", lang=lang) }}</p>
+<h2>{{ trans(key="privacy_local_heading", lang=lang) }}</h2>
+<p>{{ trans(key="privacy_local_text", lang=lang) }}</p>
+<h2>{{ trans(key="privacy_network_heading", lang=lang) }}</h2>
+<ul>
+<li>{{ trans(key="privacy_network_pki", lang=lang) }}</li>
+<li>{{ trans(key="privacy_network_updates", lang=lang) }}</li>
+<li>{{ trans(key="privacy_network_plugins", lang=lang) }}</li>
+</ul>
+<h2>{{ trans(key="privacy_extension_heading", lang=lang) }}</h2>
+<p>{{ trans(key="privacy_extension_text", lang=lang) }}</p>
+<p><a href="https://github.com/arynyklas/OpenNCALayer/blob/main/PRIVACY.md">{{ trans(key="privacy_more", lang=lang) }}</a></p>
+{% endblock main %}
