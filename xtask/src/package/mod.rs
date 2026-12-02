@@ -39,8 +39,13 @@ use crate::index::{delta_package_name, full_package_name};
 pub const PACK_ID: &str = "OpenNCALayer";
 const PACK_TITLE: &str = "OpenNCALayer";
 const PACK_AUTHORS: &str = "OpenNCALayer contributors";
-/// The documents shipped next to the programs.
-const DOCS: [&str; 3] = ["README.md", "LICENSE", "NOTICE"];
+/// The documents shipped next to the programs: `(source in workspace, destination file name)`.
+const DOCS: [(&str, &str); 4] = [
+    ("README.md", "README.md"),
+    ("LICENSE", "LICENSE"),
+    ("NOTICE", "NOTICE"),
+    (crate::licenses::OUTPUT, "THIRD-PARTY.txt"),
+];
 /// The tray icon, also the icon of the installers and the AppImage: 32×32 RGBA PNG.
 const ICON: &str = "crates/oncl-ui/assets/tray-ok.png";
 
@@ -97,8 +102,8 @@ fn run(command: &mut Command) -> anyhow::Result<()> {
 
 /// Copies the documents of the workspace `root` into `dir`.
 fn copy_docs(root: &Path, dir: &Path) -> anyhow::Result<()> {
-    for doc in DOCS {
-        copy(&root.join(doc), &dir.join(doc))?;
+    for (src, dst) in DOCS {
+        copy(&root.join(src), &dir.join(dst))?;
     }
     Ok(())
 }

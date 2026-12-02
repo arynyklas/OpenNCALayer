@@ -71,6 +71,10 @@ export component AboutWindow inherits Window {
                                 wrap: word-wrap;
                             }
 
+                            Hint {
+                                text: @tr("Independent project, not affiliated with NCA RK. Not a certified cryptographic tool (SKZI) in Kazakhstan.");
+                            }
+
                             // The keyboard reaches them (Tab, then Enter or Space), not the mouse only.
                             HorizontalLayout {
                                 alignment: start;

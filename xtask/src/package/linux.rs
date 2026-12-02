@@ -51,6 +51,25 @@ pub const BUNDLED: [&str; 3] = [
     "libxcb-xkb.so.1",
 ];
 
+/// Licence files of [`BUNDLED`] libraries in the build container, copied into the AppDir
+/// next to our own documents: `(destination file name, candidate paths on disk)`.
+const BUNDLED_LICENSES: [(&str, &[&str]); 2] = [
+    (
+        "libxkbcommon-LICENSE",
+        &[
+            "/usr/share/licenses/libxkbcommon/LICENSE",
+            "/usr/share/doc/libxkbcommon0/copyright",
+        ],
+    ),
+    (
+        "libxcb-COPYING",
+        &[
+            "/usr/share/licenses/libxcb/COPYING",
+            "/usr/share/doc/libxcb-xkb1/copyright",
+        ],
+    ),
+];
+
 /// Libraries every desktop distribution has, as the AppImage exclude list says; the host's
 /// copies must be used (glibc, the graphics and font stacks, D-Bus).
 pub const HOST_LIBS: [&str; 24] = [
@@ -337,6 +356,10 @@ pub fn appdir(root: &Path, bin: &Path, version: &Version, out: &Path) -> anyhow:
         &out.join("usr/share/icons/hicolor/32x32/apps/openncalayer.png"),
     )?;
     super::copy_docs(root, &out.join("usr/share/doc/openncalayer"))?;
+    copy_bundled_licenses(
+        &BUNDLED_LICENSES,
+        &out.join("usr/share/doc/openncalayer/licenses"),
+    )?;
 
     check_appdir(out)?;
     for file in files_in(&usr_bin)?.into_iter().chain(files_in(&usr_lib)?) {
@@ -352,6 +375,26 @@ pub fn appdir(root: &Path, bin: &Path, version: &Version, out: &Path) -> anyhow:
     let printed = version_of(&mut Command::new(&apprun))?;
     check_version(&printed, version)?;
     println!("{}: {printed}", apprun.display());
+    Ok(())
+}
+
+/// Copies the licence file of each bundled system library into `dir`, picking the first
+/// existing candidate path for each entry.
+fn copy_bundled_licenses(entries: &[(&str, &[&str])], dir: &Path) -> anyhow::Result<()> {
+    for &(dst_name, candidates) in entries {
+        let found = candidates
+            .iter()
+            .map(Path::new)
+            .find(|path| path.is_file())
+            .with_context(|| {
+                format!(
+                    "licence file for {dst_name} not found in {}",
+                    candidates.join(", ")
+                )
+            })?;
+        copy(found, &dir.join(dst_name))?;
+        set_mode(&dir.join(dst_name), 0o644)?;
+    }
     Ok(())
 }
 
@@ -661,5 +704,25 @@ mod tests {
         assert!(check_version("openncalayer 0.1.9", &version).is_err());
         let overlap: Vec<_> = BUNDLED.iter().filter(|l| HOST_LIBS.contains(l)).collect();
         assert!(overlap.is_empty(), "{overlap:?}");
+    }
+
+    #[test]
+    fn bundled_licenses_are_copied_from_first_existing_candidate() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src-license");
+        fs::write(&src, "MIT License").unwrap();
+        let missing = dir.path().join("missing-license");
+        let dst = dir.path().join("out");
+        let missing_s = missing.to_str().unwrap();
+        let src_s = src.to_str().unwrap();
+        copy_bundled_licenses(&[("libxkbcommon-LICENSE", &[missing_s, src_s])], &dst).unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.join("libxkbcommon-LICENSE")).unwrap(),
+            "MIT License"
+        );
+        let err = copy_bundled_licenses(&[("libxcb-COPYING", &[missing_s])], &dst)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("libxcb-COPYING"), "{err}");
     }
 }

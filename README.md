@@ -2,7 +2,7 @@
 
 Открытая замена NCALayer для подписи документов ЭЦП на сайтах: egov.kz, госзакупки, банки, ЭДО. Сайты работают с ней так же, как с оригиналом, и менять на них ничего не нужно.
 
-Проект независимый и не связан с НУЦ РК.
+Проект независимый: не связан с НУЦ РК, АО «НИТ» и поставщиками оригинальных модулей NCALayer; названия продуктов и компаний используются только для обозначения совместимости. Программа **не является сертифицированным СКЗИ** в Республике Казахстан и предоставляется «как есть», без гарантий ([LICENSE](LICENSE), разделы 7–8): допустимость её применения пользователь оценивает сам. Правообладатели оригинальных модулей могут обратиться в [Issues](https://github.com/arynyklas/OpenNCALayer/issues), чтобы снять порт или заменить его официальным плагином.
 
 ## Установка
 
@@ -45,6 +45,6 @@
 
 ## Лицензия
 
-© 2026 Aryn Yklas. [Apache-2.0](LICENSE), см. также [NOTICE](NOTICE).
+© 2026 Aryn Yklas. Исходный код — [Apache-2.0](LICENSE), см. также [NOTICE](NOTICE) и [политику конфиденциальности](PRIVACY.md).
 
-`web/demo/vendor/ncalayer-client.js` распространяется по лицензии MIT, см. [`web/demo/vendor/LICENSE`](web/demo/vendor/LICENSE). Velopack (MIT), бэкенд winit из Slint (LicenseRef-Slint-Royalty-free-2.0) и `multer` (MIT) собираются из наших форков с небольшими изменениями. Streebog для секретного ввода в `oncl-gost` основан на коде `streebog` из RustCrypto (MIT или Apache-2.0). Подробности приведены в [NOTICE](NOTICE).
+Собранные настольные версии с графическим интерфейсом включают Slint по лицензии `LicenseRef-Slint-Royalty-free-2.0` (требует сохранения атрибуции Slint и не допускает использования во встраиваемых системах; альтернативно Slint доступен по `GPL-3.0-only` или коммерческой лицензии SixtyFPS GmbH). `web/demo/vendor/ncalayer-client.js` распространяется по лицензии MIT, см. [`web/demo/vendor/LICENSE`](web/demo/vendor/LICENSE). Velopack (MIT), бэкенд winit из Slint (`LicenseRef-Slint-Royalty-free-2.0`) и `multer` (MIT) собираются из наших форков с небольшими изменениями. Streebog для секретного ввода в `oncl-gost` основан на коде `streebog` из RustCrypto (MIT или Apache-2.0). Подробности приведены в [NOTICE](NOTICE).

@@ -1,11 +1,24 @@
 OpenNCALayer
 Copyright 2026 Aryn Yklas
 
-This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+OpenNCALayer source code is licensed under the Apache License, Version 2.0 (see LICENSE).
+Prebuilt desktop binaries with the graphical user interface include Slint under the Slint
+Royalty-free Desktop, Mobile, and Web Applications License 2.0 (which requires retaining
+Slint attribution and excludes use in embedded systems; alternatively Slint is available
+under GPL-3.0-only or a commercial license from SixtyFPS GmbH).
 
 OpenNCALayer is an independent reimplementation of the NCALayer protocol. It is
 not affiliated with or endorsed by the National Certification Authority of the
-Republic of Kazakhstan. "NCALayer" is used only to describe compatibility.
+Republic of Kazakhstan (NCA RK), JSC "NIT", or the vendors of third-party
+NCALayer modules. "NCALayer" and third-party vendor/product names are trademarks
+of their respective owners and are used only to describe compatibility.
+
+OpenNCALayer is not a certified cryptographic tool (SKZI) in the Republic of
+Kazakhstan and is provided on an "AS IS" basis without warranty (see LICENSE).
+
+Linux AppImage distributions additionally bundle libxkbcommon, libxkbcommon-x11,
+and libxcb-xkb (MIT/X11 licenses; their license texts are included in the AppImage
+under usr/share/doc/openncalayer/licenses/).
 
 Test fixtures fetched by `cargo xtask fetch-fixtures` come from NCANode
 (https://github.com/ncanode-kz/NCANode) and are not redistributed in this
