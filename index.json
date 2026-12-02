@@ -149,6 +149,34 @@
           "label": "upstream-plugin"
         }
       ]
+    },
+    {
+      "id": "2026-12-02-1.4-09e29d94",
+      "date": "2026-12-02",
+      "observed": "2026-12-02T03:12:08.5351427Z",
+      "version": "1.4",
+      "key8": "09e29d94",
+      "path": "history/2026-12-02-1.4-09e29d94/",
+      "kind": "change",
+      "summary": {
+        "core": [],
+        "plugins": [],
+        "distributions": [
+          "page:skachat: sha256 — → b83b624c20c3e473",
+          "page:skachat-2: sha256 — → 39856f111507b048",
+          "page:skachat-3: sha256 — → 5479f2fd91561f0d",
+          "page:skachat-4: sha256 — → 31f47c126fe56107",
+          "page:skachat-5: sha256 — → 693a0059fe6c396a"
+        ],
+        "notes": []
+      },
+      "issues": [
+        {
+          "key": "core:1.4:09e29d94",
+          "number": 174,
+          "label": "upstream"
+        }
+      ]
     }
   ]
 }
