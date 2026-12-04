@@ -177,6 +177,28 @@
           "label": "upstream"
         }
       ]
+    },
+    {
+      "id": "2026-12-04-1.4-2ac24eb9",
+      "date": "2026-12-04",
+      "observed": "2026-12-04T21:04:11.6012574Z",
+      "version": "1.4",
+      "key8": "2ac24eb9",
+      "path": "history/2026-12-04-1.4-2ac24eb9/",
+      "kind": "change",
+      "summary": {
+        "core": [],
+        "plugins": [],
+        "distributions": [],
+        "notes": [
+          "page:korporativnoy-seti: источник исчез",
+          "page:linux: источник исчез",
+          "page:macosx: источник исчез",
+          "page:windows-32-bit: источник исчез",
+          "page:windows-64-bit: источник исчез"
+        ]
+      },
+      "issues": []
     }
   ]
 }

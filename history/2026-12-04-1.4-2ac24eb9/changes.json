@@ -1,0 +1,22 @@
+[
+  {
+    "change": "removed",
+    "id": "page:korporativnoy-seti"
+  },
+  {
+    "change": "removed",
+    "id": "page:linux"
+  },
+  {
+    "change": "removed",
+    "id": "page:macosx"
+  },
+  {
+    "change": "removed",
+    "id": "page:windows-32-bit"
+  },
+  {
+    "change": "removed",
+    "id": "page:windows-64-bit"
+  }
+]
