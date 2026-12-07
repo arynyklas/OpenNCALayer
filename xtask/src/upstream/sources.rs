@@ -39,7 +39,7 @@ pub enum SourceKind {
     },
     /// A link of the download page.
     Page {
-        /// The label of the link.
+        /// The label of the link (`aria-label` if present, otherwise its text).
         label: String,
         /// The SHA-1 published beside it.
         published_sha1: Option<String>,
@@ -56,7 +56,7 @@ pub enum SourceKind {
 /// A download link of the page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageLink {
-    /// The label (text of the link).
+    /// The label (`aria-label` of the link if present, otherwise its text).
     pub label: String,
     /// The label as an identity.
     pub slug: String,
@@ -94,7 +94,12 @@ pub fn parse_download_page(html: &str, base: &str) -> Vec<PageLink> {
         let close = lower[tag_end..]
             .find("</a")
             .map_or(html.len(), |i| i + tag_end);
-        let label = text(&html[tag_end + 1..close]);
+        // The redesigned download table puts the platform name in `aria-label` while every
+        // button's visible text is just "Скачать".
+        let label = attribute(tag, "aria-label")
+            .map(|v| normalize_text(&v))
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| text(&html[tag_end + 1..close]));
         found.push((start, close, label, base.join(&decode_entities(&href))));
     }
     let mut links: Vec<PageLink> = Vec::new();
@@ -127,7 +132,7 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
     let mut from = 0;
     while let Some(i) = lower[from..].find(name).map(|i| i + from) {
         from = i + name.len();
-        let before_ok = i == 0 || !lower.as_bytes()[i - 1].is_ascii_alphanumeric();
+        let before_ok = i == 0 || !is_attr_name_byte(lower.as_bytes()[i - 1]);
         let rest = lower[from..].trim_start();
         if !before_ok || !rest.starts_with('=') {
             continue;
@@ -143,6 +148,10 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
         });
     }
     None
+}
+
+fn is_attr_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')
 }
 
 /// Whether `href` is `…download.php?…key=<32 hex>…`.
@@ -167,6 +176,14 @@ fn decode_entities(s: &str) -> String {
         .replace("&nbsp;", " ")
 }
 
+/// Decodes HTML entities and collapses white space.
+fn normalize_text(s: &str) -> String {
+    decode_entities(s)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The text of an HTML fragment: tags dropped, entities decoded, white space collapsed.
 fn text(fragment: &str) -> String {
     let mut out = String::new();
@@ -179,10 +196,7 @@ fn text(fragment: &str) -> String {
             _ => {}
         }
     }
-    decode_entities(&out)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    normalize_text(&out)
 }
 
 /// The first run of exactly 40 hex digits.
@@ -208,8 +222,8 @@ fn first_sha1(window: &str) -> Option<String> {
 }
 
 /// The identity of a link label: transliterated to lowercase ASCII letters and digits, runs
-/// of anything else as one `-`, without leading `ncalayer` and `для` words (unless nothing
-/// else is left), e.g. `windows-64-bit`, `korporativnoy-seti`.
+/// of anything else as one `-`, without leading `скачать`, `ncalayer` and `для` words
+/// (unless nothing else is left), e.g. `windows-64-bit`, `korporativnoy-seti`.
 pub fn slugify(label: &str) -> String {
     let mut slug = String::new();
     for c in label.chars().flat_map(char::to_lowercase) {
@@ -222,7 +236,7 @@ pub fn slugify(label: &str) -> String {
         }
     }
     let mut slug = slug.trim_matches('-');
-    for word in ["ncalayer-", "dlya-"] {
+    for word in ["skachat-", "ncalayer-", "dlya-"] {
         if let Some(rest) = slug.strip_prefix(word)
             && !rest.is_empty()
         {
