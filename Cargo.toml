@@ -143,7 +143,7 @@ rustls-webpki = { version = "0.103.16", default-features = false, features = ["r
 serde = { version = "1.0.229", features = ["derive"] }
 # The plugin ABI: byte strings as CBOR byte strings, not arrays of integers.
 serde_bytes = "0.11.19"
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # oncl-trust on macOS: SecTrust and the trust settings.
 security-framework = "3.7.0"
 # Versions of the update index (`oncl-update`) and of plugins (`oncl-plugin`).
