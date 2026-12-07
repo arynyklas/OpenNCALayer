@@ -327,7 +327,7 @@ semver 1.0.28 | MIT OR Apache-2.0 | https://github.com/dtolnay/semver | 1, 4
 serde 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | 1, 4
 serde_bytes 0.11.19 | MIT OR Apache-2.0 | https://github.com/serde-rs/bytes | 1, 4
 serde_core 1.0.229 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | 1, 4
-serde_json 1.0.154 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | 1, 4
+serde_json 1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | 1, 4
 serde_spanned 1.1.2 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | 12, 40
 sha1 0.11.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes | 5, 191
 sha2 0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes | 5, 192
