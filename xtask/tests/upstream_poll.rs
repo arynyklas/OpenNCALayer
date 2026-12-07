@@ -10,9 +10,10 @@ use oncl_testkit::{fixture, read};
 use upstream_common::{
     MockServer, Response, endpoints, key, manifest_json, page_html, serve_manifest_and_page, signed,
 };
+use xtask::upstream::artifact::Format;
 use xtask::upstream::http::{FetchError, Fetcher, RequestCtx, Session};
 use xtask::upstream::poll::{AlertKind, Change, ModReason, PollResult, poll};
-use xtask::upstream::sources::parse_download_page;
+use xtask::upstream::sources::{format_for_name, parse_download_page};
 use xtask::upstream::state::{SourceState, SourceStatus, State};
 use xtask::upstream::testkit::synthetic_issuers;
 
@@ -479,6 +480,55 @@ fn page_links_skip_other_keys() {
     );
     assert_eq!(links[0].published_sha1.as_deref(), Some(SHA1S[0]));
     assert_eq!(links[3].published_sha1.as_deref(), Some(SHA1S[3]));
+}
+
+#[test]
+fn page_links_use_aria_label_when_button_text_is_generic() {
+    let k = key('e');
+    let sha1_corp = "5555555555555555555555555555555555555555";
+    let html = format!(
+        r#"<table class="ncl-table"><tbody>
+            <tr><td><a href='download.php?key={k}'id='myBtn64' class='download-button' aria-label='Скачать NCALayer: Windows (64-bit)'><svg></svg> Скачать</a></td></tr>
+            <tr><td><strong>SHA1: </strong>{}</td></tr>
+            <tr><td><a href='download.php?key={k}'id='myBtn86' aria-label='Скачать NCALayer: Windows (32-bit)'>Скачать</a></td></tr>
+            <tr><td><strong>SHA1: </strong>{}</td></tr>
+            <tr><td><a href='download.php?key={k}'id='myBtnmac' aria-label='Скачать NCALayer: macOS'>Скачать</a></td></tr>
+            <tr><td><strong>SHA1: </strong>{}</td></tr>
+            <tr><td><a href='download.php?key={k}'id='myBtnlin' aria-label='Скачать NCALayer: Linux'>Скачать</a></td></tr>
+            <tr><td><strong>SHA1: </strong>{}</td></tr>
+            <tr><td><a href='download.php?key={k}' id='myBtn64sv' aria-label='Скачать NCALayer: Для корпоративной сети'>Скачать</a></td></tr>
+            <tr><td><strong>SHA1: </strong>{sha1_corp}</td></tr>
+            <tr><td><a href='download.php?key={k}' data-aria-label='wrong' aria-label='   '>NCALayer для Linux</a></td></tr>
+        </tbody></table>"#,
+        SHA1S[0], SHA1S[1], SHA1S[2], SHA1S[3],
+    );
+    let links = parse_download_page(&html, "https://example.test/");
+    let slugs: Vec<&str> = links.iter().map(|l| l.slug.as_str()).collect();
+    assert_eq!(
+        slugs,
+        [
+            "windows-64-bit",
+            "windows-32-bit",
+            "macos",
+            "linux",
+            "korporativnoy-seti",
+            "linux-2",
+        ]
+    );
+    let formats: Vec<Option<Format>> = links.iter().map(|l| format_for_name(&l.label)).collect();
+    assert_eq!(
+        formats,
+        [
+            Some(Format::InnoExe),
+            Some(Format::InnoExe),
+            Some(Format::Dmg),
+            Some(Format::Zip),
+            Some(Format::Msi),
+            Some(Format::Zip),
+        ]
+    );
+    assert_eq!(links[0].published_sha1.as_deref(), Some(SHA1S[0]));
+    assert_eq!(links[4].published_sha1.as_deref(), Some(sha1_corp));
 }
 
 #[test]
