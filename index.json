@@ -199,6 +199,34 @@
         ]
       },
       "issues": []
+    },
+    {
+      "id": "2026-12-09-1.4-ecbc80e5",
+      "date": "2026-12-09",
+      "observed": "2026-12-09T11:46:50.5133824Z",
+      "version": "1.4",
+      "key8": "ecbc80e5",
+      "path": "history/2026-12-09-1.4-ecbc80e5/",
+      "kind": "change",
+      "summary": {
+        "core": [],
+        "plugins": [],
+        "distributions": [
+          "page:korporativnoy-seti: sha256 — → 693a0059fe6c396a",
+          "page:linux: sha256 — → 31f47c126fe56107",
+          "page:macos: sha256 — → 5479f2fd91561f0d",
+          "page:windows-32-bit: sha256 — → 39856f111507b048",
+          "page:windows-64-bit: sha256 — → b83b624c20c3e473"
+        ],
+        "notes": []
+      },
+      "issues": [
+        {
+          "key": "core:1.4:ecbc80e5",
+          "number": 179,
+          "label": "upstream"
+        }
+      ]
     }
   ]
 }
