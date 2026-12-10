@@ -1,0 +1,42 @@
+[
+  {
+    "change": "removed",
+    "id": "page:skachat"
+  },
+  {
+    "change": "removed",
+    "id": "page:skachat-2"
+  },
+  {
+    "change": "removed",
+    "id": "page:skachat-3"
+  },
+  {
+    "change": "removed",
+    "id": "page:skachat-4"
+  },
+  {
+    "change": "removed",
+    "id": "page:skachat-5"
+  },
+  {
+    "change": "modified",
+    "id": "bundle:kz.gov.pki.api.layer.NCALayerServices",
+    "reason": "manifest_hash"
+  },
+  {
+    "change": "modified",
+    "id": "bundle:kz.gov.pki.knca.applet.knca_applet",
+    "reason": "manifest_hash"
+  },
+  {
+    "change": "modified",
+    "id": "bundle:kz.gov.pki.provider.knca_provider_util",
+    "reason": "manifest_hash"
+  },
+  {
+    "change": "modified",
+    "id": "manifest",
+    "reason": "content"
+  }
+]

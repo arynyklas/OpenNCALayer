@@ -227,6 +227,38 @@
           "label": "upstream"
         }
       ]
+    },
+    {
+      "id": "2026-12-10-1.4-5bd15d62",
+      "date": "2026-12-10",
+      "observed": "2026-12-10T23:15:02.0822557Z",
+      "version": "1.4",
+      "key8": "5bd15d62",
+      "path": "history/2026-12-10-1.4-5bd15d62/",
+      "kind": "change",
+      "summary": {
+        "core": [
+          "kz.gov.pki.api.layer.NCALayerServices 0.8.3 → 0.8.5",
+          "kz.gov.pki.knca.applet.knca_applet 0.4.13 → 0.5.1",
+          "kz.gov.pki.provider.knca_provider_util 0.9.2 → 0.9.6"
+        ],
+        "plugins": [],
+        "distributions": [],
+        "notes": [
+          "page:skachat: источник исчез",
+          "page:skachat-2: источник исчез",
+          "page:skachat-3: источник исчез",
+          "page:skachat-4: источник исчез",
+          "page:skachat-5: источник исчез"
+        ]
+      },
+      "issues": [
+        {
+          "key": "core:1.4:5bd15d62",
+          "number": 180,
+          "label": "upstream"
+        }
+      ]
     }
   ]
 }

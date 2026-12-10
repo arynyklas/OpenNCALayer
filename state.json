@@ -233,13 +233,13 @@
       "status": "ok"
     },
     "bundle:kz.gov.pki.api.layer.NCALayerServices": {
-      "url": "http://crl.pki.gov.kz/updates/kncabundles/NCALayerServices-0.8.3.jar",
+      "url": "http://crl.pki.gov.kz/updates/kncabundles/NCALayerServices-0.8.5.jar",
       "size": null,
       "etag": null,
       "last_modified": null,
-      "sha256": "9055436b13e98e0d6eee46adab7a53492c200f80653976c16844fa6640888963",
+      "sha256": "bdd074989cdc5975ec779bf6b34b3c4fb95be5cf4d1ff5e71ca5390cfd574cc2",
       "published_sha1": null,
-      "manifest_hash": "9055436b13e98e0d6eee46adab7a53492c200f80653976c16844fa6640888963",
+      "manifest_hash": "bdd074989cdc5975ec779bf6b34b3c4fb95be5cf4d1ff5e71ca5390cfd574cc2",
       "failures": 0,
       "status": "ok"
     },
@@ -288,13 +288,13 @@
       "status": "ok"
     },
     "bundle:kz.gov.pki.knca.applet.knca_applet": {
-      "url": "http://crl.pki.gov.kz/updates/kncabundles/knca_applet-0.4.13.jar",
+      "url": "http://crl.pki.gov.kz/updates/kncabundles/knca_applet-0.5.1.jar",
       "size": null,
       "etag": null,
       "last_modified": null,
-      "sha256": "886799d26f9f7a9943d86287ab214aa3069a782d09b3ae2294da0e34222489ee",
+      "sha256": "7370981e757c47c117010e45538e7ed8180809861bde5cbebbd88e5f0ff042bb",
       "published_sha1": null,
-      "manifest_hash": "886799d26f9f7a9943d86287ab214aa3069a782d09b3ae2294da0e34222489ee",
+      "manifest_hash": "7370981e757c47c117010e45538e7ed8180809861bde5cbebbd88e5f0ff042bb",
       "failures": 0,
       "status": "ok"
     },
@@ -321,13 +321,13 @@
       "status": "ok"
     },
     "bundle:kz.gov.pki.provider.knca_provider_util": {
-      "url": "http://crl.pki.gov.kz/updates/kncabundles/knca_provider_util-osgi-0.9.2.jar",
+      "url": "http://crl.pki.gov.kz/updates/kncabundles/knca_provider_util-osgi-0.9.6.jar",
       "size": null,
       "etag": null,
       "last_modified": null,
-      "sha256": "a7defbfbb2bf0f02248e2299bd59cddfb4765faea27d23558de5ebc40e201c0e",
+      "sha256": "b7b33b9c117aa1599820dfa2cd6d988b29a9f035af8b0fdd198dac4cfc4cdcd0",
       "published_sha1": null,
-      "manifest_hash": "a7defbfbb2bf0f02248e2299bd59cddfb4765faea27d23558de5ebc40e201c0e",
+      "manifest_hash": "b7b33b9c117aa1599820dfa2cd6d988b29a9f035af8b0fdd198dac4cfc4cdcd0",
       "failures": 0,
       "status": "ok"
     },
@@ -586,10 +586,10 @@
     },
     "manifest": {
       "url": "https://crl.pki.gov.kz/updates/ncalayer.der",
-      "size": 33776,
+      "size": 33774,
       "etag": null,
       "last_modified": null,
-      "sha256": "4039802fb5cb2ee54c11a30f6d98a4aeca8fb36fc122717cf9bebbb02d675a44",
+      "sha256": "ba4f69d77fcc67a5b3fd744f3990c4a5aeebff289ec634dba82b20052f024111",
       "published_sha1": null,
       "manifest_hash": null,
       "failures": 0,
@@ -647,8 +647,8 @@
       "sha256": "b83b624c20c3e473d8412ca233ae8444fd2d48bfc0bdc3ada94eb3f706aabac9",
       "published_sha1": "fdd90db42251c35f321aef62061085ca55419634",
       "manifest_hash": null,
-      "failures": 2,
-      "status": "failing"
+      "failures": 3,
+      "status": "gone"
     },
     "page:skachat-2": {
       "url": "https://ncl.pki.gov.kz/download.php",
@@ -658,8 +658,8 @@
       "sha256": "39856f111507b048a9d10e917dea8249392a21f477ac8a811871f94e58f5bba6",
       "published_sha1": "1c881619e9fb5621188d110808d27d9fe45e6655",
       "manifest_hash": null,
-      "failures": 2,
-      "status": "failing"
+      "failures": 3,
+      "status": "gone"
     },
     "page:skachat-3": {
       "url": "https://ncl.pki.gov.kz/download.php",
@@ -669,8 +669,8 @@
       "sha256": "5479f2fd91561f0d2be6c205dcd4b4c5f9cd51884f740b7f7bc05e9da49787cc",
       "published_sha1": "c95f3b7efef12129d9c658103b0530f809f72d91",
       "manifest_hash": null,
-      "failures": 2,
-      "status": "failing"
+      "failures": 3,
+      "status": "gone"
     },
     "page:skachat-4": {
       "url": "https://ncl.pki.gov.kz/download.php",
@@ -680,8 +680,8 @@
       "sha256": "31f47c126fe56107d76f11c446110dfa09fc397f032a54ef8ee4d7bcaf6461cb",
       "published_sha1": "ee0219f72b26b23e25d9f26afc246ca14e16c394",
       "manifest_hash": null,
-      "failures": 2,
-      "status": "failing"
+      "failures": 3,
+      "status": "gone"
     },
     "page:skachat-5": {
       "url": "https://ncl.pki.gov.kz/download.php",
@@ -691,8 +691,8 @@
       "sha256": "693a0059fe6c396adb9ffacacbde0c9c495f1b81cf8722fe4724bbcf5de0a947",
       "published_sha1": "93d31ea5c4a751e1edbeb75109b8268a177111c7",
       "manifest_hash": null,
-      "failures": 2,
-      "status": "failing"
+      "failures": 3,
+      "status": "gone"
     },
     "page:windows-32-bit": {
       "url": "https://ncl.pki.gov.kz/download.php",
