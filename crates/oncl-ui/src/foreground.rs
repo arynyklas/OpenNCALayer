@@ -27,13 +27,17 @@ mod mac {
     use slint::{ComponentHandle, Timer, Weak};
     use std::time::Duration;
 
-    /// How many times to look for the window before giving up.
-    pub(super) const ATTEMPTS: u32 = 20;
+    /// How many times to look for the window before giving up: a second, which a window
+    /// coming back from the Dock (an animation) needs.
+    pub(super) const ATTEMPTS: u32 = 40;
     /// Pause between looks.
     const RETRY: Duration = Duration::from_millis(25);
 
     /// Activates the application and makes `ui`'s window the key window once it exists
-    /// (winit's `focus_window`: `activateIgnoringOtherApps` and `makeKeyAndOrderFront`).
+    /// (winit's `focus_window`: `activateIgnoringOtherApps` and `makeKeyAndOrderFront`). A
+    /// window minimized to the Dock is restored first and focused at a later look, once it is
+    /// back: `focus_window` leaves a minimized window where it is, and Slint's `show` of a
+    /// window it counts as visible does nothing.
     pub(super) fn take<C: ComponentHandle + 'static>(ui: Weak<C>, left: u32) {
         let focused = {
             let Some(dialog) = ui.upgrade() else {
@@ -43,12 +47,20 @@ mod mac {
                 // Answered or closed meanwhile.
                 return;
             }
-            dialog.window().with_winit_window(|w| w.focus_window())
+            dialog.window().with_winit_window(|w| {
+                if w.is_minimized() == Some(true) {
+                    w.set_minimized(false);
+                    false
+                } else {
+                    w.focus_window();
+                    true
+                }
+            })
         };
         match focused {
-            Some(()) => {}
-            None if left > 0 => Timer::single_shot(RETRY, move || take(ui, left - 1)),
-            None => tracing::warn!("cannot find the dialog window to give it the keyboard focus"),
+            Some(true) => {}
+            _ if left > 0 => Timer::single_shot(RETRY, move || take(ui, left - 1)),
+            _ => tracing::warn!("cannot find the dialog window to give it the keyboard focus"),
         }
     }
 }

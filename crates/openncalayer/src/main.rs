@@ -273,9 +273,6 @@ fn velopack_app<'a>() -> velopack::VelopackApp<'a> {
 /// ([`cli::prepare_run`]): a module that does not load ends the run with code 1, logged,
 /// and the updater's health check rolls a new version back.
 fn run(allow_no_wss: bool, with_tray: bool, show_tools: bool) -> ExitCode {
-    // macOS: in the menu bar only, no Dock icon. Before anything of Slint runs; logged once
-    // the log is open.
-    let menu_bar_app = with_tray.then(oncl_ui::run_as_menu_bar_app);
     let sources = builtins::SOURCES;
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -300,9 +297,6 @@ fn run(allow_no_wss: bool, with_tray: bool, show_tools: bool) -> ExitCode {
         Ok(daemon) => daemon,
         Err(code) => return code,
     };
-    if let Some(Err(e)) = menu_bar_app {
-        tracing::warn!(error = %e, "cannot run as a menu bar app: the Dock icon stays");
-    }
     let Some(Started {
         http,
         repository,
@@ -398,6 +392,11 @@ fn run(allow_no_wss: bool, with_tray: bool, show_tools: bool) -> ExitCode {
     };
     let (wss, listeners) = Wss::new(daemon.paths.tls(), listen_port(), opened, !allow_no_wss);
     let status = TrayStatus::new(locale, wss.off());
+    // macOS: in the menu bar only, no Dock icon. Here, before the first use of Slint, and not
+    // earlier: a run that `prepare_run` ends (a second copy, a broken setup) starts no AppKit.
+    if with_tray && let Err(e) = oncl_ui::run_as_menu_bar_app() {
+        tracing::warn!(error = %e, "cannot run as a menu bar app: the Dock icon stays");
+    }
     let tray = if with_tray {
         start_tray(
             locale,

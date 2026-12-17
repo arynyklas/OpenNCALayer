@@ -88,8 +88,8 @@ const LOOP_START_POLL: Duration = Duration::from_millis(20);
 ///
 /// # Errors
 ///
-/// Slint's platform was chosen already, or the windowing system cannot start; the caller
-/// carries on with the default (a Dock icon).
+/// Slint's platform was chosen already, or the windowing system cannot start (a panic of the
+/// windowing libraries included); the caller carries on with the default (a Dock icon).
 pub fn run_as_menu_bar_app() -> Result<(), PlatformError> {
     #[cfg(target_os = "macos")]
     {
@@ -97,11 +97,13 @@ pub fn run_as_menu_bar_app() -> Result<(), PlatformError> {
         use slint::winit_030::winit::platform::macos::{
             ActivationPolicy, EventLoopBuilderExtMacOS,
         };
-        let mut event_loop = EventLoop::with_user_event();
-        event_loop.with_activation_policy(ActivationPolicy::Accessory);
-        slint::BackendSelector::new()
-            .with_winit_event_loop_builder(event_loop)
-            .select()
+        catching_panics(|| {
+            let mut event_loop = EventLoop::with_user_event();
+            event_loop.with_activation_policy(ActivationPolicy::Accessory);
+            slint::BackendSelector::new()
+                .with_winit_event_loop_builder(event_loop)
+                .select()
+        })
     }
     #[cfg(not(target_os = "macos"))]
     Ok(())
