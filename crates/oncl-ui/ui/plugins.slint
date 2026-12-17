@@ -4,7 +4,7 @@
 // download of the catalog. The rows' texts are composed in Rust.
 
 import { Button } from "std-widgets.slint";
-import { ActionBar, BusyRow, DialogScroll, EscapeScope, Hint, LinkButton, Metrics, NameText, StatusArea, Subheading, Tone } from "common.slint";
+import { ActionBar, Badge, BusyRow, Callout, DialogScroll, EscapeScope, FooterBar, Hint, LinkButton, Metrics, NameText, StatusArea, Subheading, SurfaceCard, Theme, Type } from "common.slint";
 
 export struct InstalledRow {
     // The name and version.
@@ -44,6 +44,7 @@ export struct AvailableRow {
 
 export component PluginsWindow inherits Window {
     title: @tr("Plugins");
+    background: Theme.canvas();
     min-width: Metrics.wide-min-width;
     min-height: Metrics.wide-min-height;
     preferred-width: 640px;
@@ -97,33 +98,46 @@ export component PluginsWindow inherits Window {
                 root.dismiss();
             }
         }
-        VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
-            DialogScroll {
-                Text {
-                    text: root.catalog;
-                    wrap: word-wrap;
-                    color: root.catalog-error ? Tone.error() : Tone.quiet();
-                    font-weight: root.catalog-error ? 700 : 400;
-                }
 
-                HorizontalLayout {
-                    spacing: Metrics.gap;
-                    alignment: start;
-                    Button {
-                        text: @tr("Install from file…");
-                        enabled: !root.busy;
-                        clicked => {
-                            root.install-file();
-                        }
+        VerticalLayout {
+            padding: 0px;
+            spacing: 0px;
+
+            DialogScroll {
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                SurfaceCard {
+                    vertical-stretch: 0;
+                    accent-tone: root.catalog-error ? 5 : 0;
+                    inner-spacing: Metrics.space-sm;
+
+                    if root.catalog != "": Text {
+                        text: root.catalog;
+                        font-size: Type.label;
+                        wrap: word-wrap;
+                        color: root.catalog-error ? Theme.danger-fg() : Theme.text-secondary();
+                        font-weight: root.catalog-error ? 700 : 400;
                     }
 
-                    Button {
-                        text: @tr("Refresh the catalog");
-                        enabled: !root.busy;
-                        clicked => {
-                            root.refresh();
+                    HorizontalLayout {
+                        spacing: Metrics.space-sm;
+                        alignment: start;
+
+                        Button {
+                            text: @tr("Install from file…");
+                            enabled: !root.busy;
+                            clicked => {
+                                root.install-file();
+                            }
+                        }
+
+                        Button {
+                            text: @tr("Refresh the catalog");
+                            enabled: !root.busy;
+                            clicked => {
+                                root.refresh();
+                            }
                         }
                     }
                 }
@@ -135,28 +149,57 @@ export component PluginsWindow inherits Window {
                 if root.installed.length == 0: Hint {
                     text: @tr("No plugins are installed.");
                 }
-                for row[i] in root.installed: VerticalLayout {
-                    spacing: 4px;
+
+                for row[i] in root.installed: SurfaceCard {
+                    vertical-stretch: 0;
+                    inner-pad: Metrics.space-md;
+                    inner-spacing: 6px;
+                    accent-tone: row.error ? 5 : row.enabled ? 3 : -1;
+
                     NameText {
                         text: row.title;
+                        font-size: Type.section;
                         font-weight: 700;
                     }
 
-                    Text {
+                    if !row.error && row.state != "": HorizontalLayout {
+                        alignment: start;
+
+                        Badge {
+                            text: row.state;
+                            tone: row.enabled ? 3 : 0;
+                        }
+                    }
+
+                    if row.error && row.state != "": Callout {
+                        tone: 5;
+                        compact: true;
+                        text: row.state;
+                    }
+
+                    if row.details != "": Text {
                         text: row.details;
+                        font-size: Type.label;
+                        color: Theme.text-secondary();
                         wrap: word-wrap;
                     }
 
                     if row.publisher != "": Text {
                         text: row.publisher;
+                        font-size: Type.caption;
+                        color: Theme.text-secondary();
                         wrap: word-wrap;
                     }
-                    if row.note != "": Text {
+
+                    if row.note != "": Callout {
+                        tone: 4;
+                        compact: true;
                         text: row.note;
-                        wrap: word-wrap;
                     }
+
                     if row.source != "": HorizontalLayout {
                         alignment: start;
+
                         LinkButton {
                             text: row.source;
                             clicked => {
@@ -164,26 +207,24 @@ export component PluginsWindow inherits Window {
                             }
                         }
                     }
-                    Text {
-                        text: row.state;
-                        wrap: word-wrap;
-                        color: row.error ? Tone.error() : Tone.quiet();
-                        font-weight: row.error ? 700 : 400;
+
+                    if row.update != "": Callout {
+                        tone: 1;
+                        compact: true;
+                        text: row.update;
                     }
 
-                    if row.update != "": Text {
-                        text: row.update;
-                        wrap: word-wrap;
-                        color: Tone.link();
-                    }
-                    if row.replacement != "": Text {
+                    if row.replacement != "": Callout {
+                        tone: 1;
+                        compact: true;
                         text: row.replacement;
-                        wrap: word-wrap;
-                        color: Tone.link();
                     }
+
                     HorizontalLayout {
-                        spacing: Metrics.gap;
+                        padding-top: Metrics.space-xs;
+                        spacing: Metrics.space-sm;
                         alignment: start;
+
                         if row.update != "": Button {
                             text: @tr("Allow the update");
                             enabled: !root.busy;
@@ -225,28 +266,47 @@ export component PluginsWindow inherits Window {
                 if root.available.length == 0: Hint {
                     text: @tr("The catalog offers no other plugins.");
                 }
-                for row[i] in root.available: VerticalLayout {
-                    spacing: 4px;
+
+                for row[i] in root.available: SurfaceCard {
+                    vertical-stretch: 0;
+                    inner-pad: Metrics.space-md;
+                    inner-spacing: 6px;
+
                     NameText {
                         text: row.title;
+                        font-size: Type.section;
                         font-weight: 700;
+                    }
+
+                    if row.needed != "": Callout {
+                        tone: 1;
+                        compact: true;
+                        text: row.needed;
                     }
 
                     if row.details != "": Text {
                         text: row.details;
+                        font-size: Type.label;
+                        color: Theme.text-secondary();
                         wrap: word-wrap;
                     }
+
                     if row.publisher != "": Text {
                         text: row.publisher;
+                        font-size: Type.caption;
+                        color: Theme.text-secondary();
                         wrap: word-wrap;
                     }
-                    if row.note != "": Text {
+
+                    if row.note != "": Callout {
+                        tone: 4;
+                        compact: true;
                         text: row.note;
-                        wrap: word-wrap;
                     }
 
                     if row.source != "": HorizontalLayout {
                         alignment: start;
+
                         LinkButton {
                             text: row.source;
                             clicked => {
@@ -254,13 +314,11 @@ export component PluginsWindow inherits Window {
                             }
                         }
                     }
-                    if row.needed != "": Text {
-                        text: row.needed;
-                        wrap: word-wrap;
-                        color: Tone.link();
-                    }
+
                     HorizontalLayout {
+                        padding-top: Metrics.space-xs;
                         alignment: start;
+
                         Button {
                             text: @tr("Install…");
                             enabled: !root.busy;
@@ -275,49 +333,75 @@ export component PluginsWindow inherits Window {
             // The question about a removal stays in view, outside the scrolling body; «Cancel»
             // is the default.
             if root.removing >= 0: VerticalLayout {
-                spacing: Metrics.gap;
+                vertical-stretch: 0;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-top: Metrics.space-sm;
+                padding-bottom: Metrics.space-xs;
                 // The keyboard goes to the question when it appears, on the safe answer.
                 init => {
                     cancel-removal.focus();
                 }
-                StatusArea {
-                    message: root.remove-question;
-                    neutral: true;
-                    limit: 140px;
+
+                SurfaceCard {
+                    vertical-stretch: 0;
+                    accent-tone: 5;
+                    inner-pad: 10px;
+                    inner-spacing: Metrics.space-sm;
+
+                    StatusArea {
+                        message: root.remove-question;
+                        neutral: true;
+                        limit: 120px;
+                    }
+
+                    ActionBar {
+                        Button {
+                            text: @tr("Remove");
+                            enabled: !root.busy;
+                            clicked => {
+                                root.confirm-remove(root.removing);
+                            }
+                        }
+
+                        cancel-removal := Button {
+                            text: @tr("Cancel");
+                            primary: true;
+                            clicked => {
+                                root.removing = -1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.busy || root.message != "": VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-top: Metrics.space-sm;
+                padding-bottom: Metrics.space-sm;
+                spacing: Metrics.space-sm;
+
+                if root.busy: BusyRow {
+                    label: @tr("Please wait…");
                 }
 
-                ActionBar {
+                if root.message != "": StatusArea {
+                    message: root.message;
+                    error: root.message-is-error;
+                }
+            }
+
+            FooterBar {
+                actions := ActionBar {
                     Button {
-                        text: @tr("Remove");
+                        text: @tr("Close");
+                        primary: true;
                         enabled: !root.busy;
                         clicked => {
-                            root.confirm-remove(root.removing);
+                            root.dismiss();
                         }
-                    }
-
-                    cancel-removal := Button {
-                        text: @tr("Cancel");
-                        primary: true;
-                        clicked => {
-                            root.removing = -1;
-                        }
-                    }
-                }
-            }
-            if root.busy: BusyRow {
-                label: @tr("Please wait…");
-            }
-            if root.message != "": StatusArea {
-                message: root.message;
-                error: root.message-is-error;
-            }
-            actions := ActionBar {
-                Button {
-                    text: @tr("Close");
-                    primary: true;
-                    enabled: !root.busy;
-                    clicked => {
-                        root.dismiss();
                     }
                 }
             }

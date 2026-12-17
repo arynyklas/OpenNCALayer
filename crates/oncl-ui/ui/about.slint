@@ -2,10 +2,11 @@
 // modules pages see; the third-party licences.
 
 import { AboutSlint, Button, StandardListView, TabWidget, TextEdit } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, Hint, LinkButton, Metrics, NameText, Subheading } from "common.slint";
+import { ActionBar, Badge, Callout, DialogScroll, EscapeScope, FooterBar, Heading, Hint, LinkButton, Metrics, SurfaceCard, Theme, Type } from "common.slint";
 
 export component AboutWindow inherits Window {
     title: @tr("About OpenNCALayer");
+    background: Theme.canvas();
     min-width: Metrics.wide-min-width;
     min-height: Metrics.wide-min-height;
     preferred-width: 640px;
@@ -42,135 +43,225 @@ export component AboutWindow inherits Window {
         escape => {
             root.dismiss();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
-            TabWidget {
-                current-index <=> root.tab;
-                Tab {
-                    title: "OpenNCALayer";
-                    VerticalLayout {
-                        DialogScroll {
-                            Text {
-                                text: "OpenNCALayer";
-                                font-size: 20px;
-                                font-weight: 700;
-                            }
+            padding: 0px;
+            spacing: 0px;
 
-                            Text {
-                                text: @tr("Version {} (commit {})", root.version, root.commit);
-                                wrap: word-wrap;
-                            }
+            VerticalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
+                padding-top: Metrics.space-md;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-bottom: Metrics.space-sm;
 
-                            Text {
-                                text: "Copyright 2026 Aryn Yklas";
-                            }
+                TabWidget {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    current-index <=> root.tab;
 
-                            Text {
-                                text: @tr("Licensed under the Apache License, Version 2.0.");
-                                wrap: word-wrap;
-                            }
-
-                            Hint {
-                                text: @tr("Independent project, not affiliated with NCA RK. Not a certified cryptographic tool (SKZI) in Kazakhstan.");
-                            }
-
-                            // The keyboard reaches them (Tab, then Enter or Space), not the mouse only.
-                            HorizontalLayout {
-                                alignment: start;
-                                LinkButton {
-                                    text: root.repository;
-                                    clicked => {
-                                        root.open-repository();
-                                    }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                alignment: start;
-                                LinkButton {
-                                    text: root.chat;
-                                    clicked => {
-                                        root.open-chat();
-                                    }
-                                }
-                            }
-
-                            AboutSlint { }
-                        }
-                    }
-                }
-
-                Tab {
-                    title: @tr("Modules");
-                    VerticalLayout {
-                        DialogScroll {
-                            Subheading {
-                                text: @tr("Bundles (getBundles)");
-                            }
-
-                            StandardListView {
-                                min-height: 120px;
-                                model: root.bundles;
-                                accessible-label: @tr("Bundles (getBundles)");
-                            }
-
-                            Subheading {
-                                text: @tr("Modules of the daemon");
-                            }
-
-                            StandardListView {
-                                min-height: 120px;
-                                model: root.modules;
-                                accessible-label: @tr("Modules of the daemon");
-                            }
-
-                            Hint {
-                                text: @tr("Plugins are installed, turned off and removed in the Plugins window of the tray menu.");
-                            }
-                        }
-                    }
-                }
-
-                Tab {
-                    title: @tr("Third-party licences");
-                    HorizontalLayout {
-                        spacing: Metrics.gap;
-                        padding: Metrics.gap;
-                        StandardListView {
-                            width: 200px;
-                            model: root.crates;
-                            current-item <=> root.selected-crate;
-                            accessible-label: @tr("Third-party licences");
-                            current-item-changed(i) => {
-                                root.crate-chosen(i);
-                            }
-                        }
-
+                    Tab {
+                        title: "OpenNCALayer";
                         VerticalLayout {
-                            spacing: Metrics.gap;
-                            Text {
-                                text: root.crate-license;
-                                wrap: word-wrap;
+                            DialogScroll {
+                                content-pad: Metrics.space-sm;
+                                content-spacing: Metrics.space-md;
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    accent-tone: 1;
+                                    inner-spacing: Metrics.space-sm;
+
+                                    Heading {
+                                        text: "OpenNCALayer";
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: start;
+
+                                        Badge {
+                                            text: @tr("Version {} (commit {})", root.version, root.commit);
+                                            tone: 0;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+
+                                        Text {
+                                            text: "Copyright 2026 Aryn Yklas";
+                                            font-size: Type.body;
+                                            color: Theme.text-primary();
+                                            wrap: word-wrap;
+                                        }
+
+                                        Text {
+                                            text: @tr("Licensed under the Apache License, Version 2.0.");
+                                            font-size: Type.label;
+                                            color: Theme.text-secondary();
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    Callout {
+                                        tone: 0;
+                                        compact: true;
+                                        text: @tr("Independent project, not affiliated with NCA RK. Not a certified cryptographic tool (SKZI) in Kazakhstan.");
+                                    }
+                                }
+
+                                // The keyboard reaches them (Tab, then Enter or Space), not the mouse only.
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    inner-pad: Metrics.space-sm;
+                                    inner-spacing: Metrics.space-xs;
+
+                                    HorizontalLayout {
+                                        alignment: start;
+
+                                        LinkButton {
+                                            text: root.repository;
+                                            clicked => {
+                                                root.open-repository();
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: start;
+
+                                        LinkButton {
+                                            text: root.chat;
+                                            clicked => {
+                                                root.open-chat();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    inner-pad: Metrics.space-sm;
+
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        AboutSlint {
+                                            width: 160px;
+                                            height: 72px;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Tab {
+                        title: @tr("Modules");
+                        VerticalLayout {
+                            DialogScroll {
+                                content-pad: Metrics.space-sm;
+                                content-spacing: Metrics.space-md;
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    title: @tr("Bundles (getBundles)");
+
+                                    StandardListView {
+                                        min-height: 120px;
+                                        model: root.bundles;
+                                        accessible-label: @tr("Bundles (getBundles)");
+                                    }
+                                }
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    title: @tr("Modules of the daemon");
+
+                                    StandardListView {
+                                        min-height: 120px;
+                                        model: root.modules;
+                                        accessible-label: @tr("Modules of the daemon");
+                                    }
+                                }
+
+                                Hint {
+                                    text: @tr("Plugins are installed, turned off and removed in the Plugins window of the tray menu.");
+                                }
+                            }
+                        }
+                    }
+
+                    Tab {
+                        title: @tr("Third-party licences");
+                        HorizontalLayout {
+                            spacing: Metrics.space-md;
+                            padding: Metrics.space-sm;
+
+                            SurfaceCard {
+                                width: 208px;
+                                inner-pad: Metrics.space-xs;
+
+                                StandardListView {
+                                    vertical-stretch: 1;
+                                    model: root.crates;
+                                    current-item <=> root.selected-crate;
+                                    accessible-label: @tr("Third-party licences");
+                                    current-item-changed(i) => {
+                                        root.crate-chosen(i);
+                                    }
+                                }
                             }
 
-                            TextEdit {
-                                read-only: true;
-                                wrap: word-wrap;
-                                text: root.crate-texts;
-                                accessible-label: @tr("Third-party licences");
+                            SurfaceCard {
+                                horizontal-stretch: 1;
+                                inner-pad: Metrics.space-sm;
+                                inner-spacing: Metrics.space-sm;
+
+                                if root.crate-license != "": Rectangle {
+                                    vertical-stretch: 0;
+                                    background: Theme.info-bg();
+                                    border-width: 1px;
+                                    border-color: Theme.info-border();
+                                    border-radius: Metrics.radius-sm;
+
+                                    HorizontalLayout {
+                                        padding-top: 4px;
+                                        padding-bottom: 4px;
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+
+                                        Text {
+                                            text: root.crate-license;
+                                            font-size: Type.caption;
+                                            font-weight: 600;
+                                            color: Theme.info-fg();
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
+                                TextEdit {
+                                    vertical-stretch: 1;
+                                    read-only: true;
+                                    wrap: word-wrap;
+                                    text: root.crate-texts;
+                                    accessible-label: @tr("Third-party licences");
+                                }
                             }
                         }
                     }
                 }
             }
 
-            actions := ActionBar {
-                Button {
-                    text: @tr("Close");
-                    primary: true;
-                    clicked => {
-                        root.dismiss();
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: @tr("Close");
+                        primary: true;
+                        clicked => {
+                            root.dismiss();
+                        }
                     }
                 }
             }

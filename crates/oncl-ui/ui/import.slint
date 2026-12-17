@@ -1,8 +1,24 @@
 // The certificate installation dialog of importCertificate: the certificates, the folder of
 // their key files and the key files' new password.
 
-import { Button, CheckBox, ListView, Palette } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, FieldLabel, Hint, Metrics, NameText, PathField, StatusArea, Subheading, TextField, Tone } from "common.slint";
+import { Button, CheckBox } from "std-widgets.slint";
+import {
+    ActionBar,
+    Badge,
+    DialogScroll,
+    EscapeScope,
+    FieldLabel,
+    FooterBar,
+    Metrics,
+    NameText,
+    PathField,
+    RequestBanner,
+    StatusArea,
+    SurfaceCard,
+    TextField,
+    Theme,
+    Type,
+} from "common.slint";
 
 // A certificate to install.
 export struct CertItem {
@@ -15,6 +31,7 @@ export component ImportDialog inherits Window {
     always-on-top: true;
     min-width: Metrics.form-min-width;
     min-height: Metrics.min-height;
+    background: Theme.canvas();
     forward-focus: password-input;
 
     // The requesting page's origin.
@@ -42,111 +59,152 @@ export component ImportDialog inherits Window {
         escape => {
             root.cancel();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            spacing: 0px;
+
             DialogScroll {
-                NameText {
-                    text: @tr("Request from: {}", root.origin);
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                RequestBanner {
+                    requester-text: @tr("Request from: {}", root.origin);
+                    action-label: @tr("Certificate installation");
+                    action-tone: 1;
                 }
 
-                Subheading {
-                    text: @tr("Certificate installation");
-                }
+                SurfaceCard {
+                    title: @tr("Certificates to install");
+                    inner-spacing: Metrics.space-md;
 
-                FieldLabel {
-                    text: @tr("Certificates to install");
-                }
+                    if root.certificates.length > 0: VerticalLayout {
+                        spacing: Metrics.space-xs;
 
-                ListView {
-                    min-height: 96px;
-                    preferred-height: 160px;
-                    for cert in root.certificates: VerticalLayout {
-                        padding: 8px;
-                        spacing: 2px;
-                        accessible-role: list-item;
-                        accessible-label: cert.title;
-                        accessible-description: cert.details;
+                        for cert in root.certificates: Rectangle {
+                            background: Theme.card-subtle();
+                            border-width: 1px;
+                            border-color: Theme.border();
+                            border-radius: Metrics.radius-sm;
+                            accessible-role: list-item;
+                            accessible-label: cert.title;
+                            accessible-description: cert.details;
+
+                            VerticalLayout {
+                                padding-top: 8px;
+                                padding-bottom: 8px;
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 2px;
+
+                                NameText {
+                                    text: cert.title;
+                                    font-size: Type.body;
+                                    font-weight: 700;
+                                    color: Theme.text-primary();
+                                }
+
+                                Text {
+                                    text: cert.details;
+                                    font-size: Type.caption;
+                                    color: Theme.text-secondary();
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.certificates.length > 0: Rectangle {
+                        height: 1px;
+                        background: Theme.border();
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        FieldLabel {
+                            text: @tr("Key storage");
+                        }
+
                         NameText {
-                            text: cert.title;
-                            font-weight: 700;
+                            text: root.storage;
+                            font-size: Type.body;
+                            font-weight: 600;
+                            color: root.storage-supported ? Theme.text-primary() : Theme.text-muted();
                         }
 
-                        Text {
-                            text: cert.details;
-                            wrap: word-wrap;
+                        if !root.storage-supported: HorizontalLayout {
+                            alignment: start;
+                            Badge {
+                                text: @tr("not supported yet");
+                                tone: 4;
+                            }
+                        }
+                    }
+
+                    PathField {
+                        label: @tr("Key storage folder");
+                        text <=> root.path;
+                        browse => {
+                            root.browse();
                         }
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: Metrics.gap;
-                    alignment: start;
-                    Text {
-                        text: @tr("Key storage");
+                SurfaceCard {
+                    inner-spacing: Metrics.space-sm;
+
+                    password-input := TextField {
+                        label: @tr("New password");
+                        secret: !show-password.checked;
+                        text <=> root.password;
                     }
 
-                    NameText {
-                        text: root.storage;
-                        font-weight: 700;
-                        color: root.storage-supported ? Palette.foreground : Tone.quiet();
+                    TextField {
+                        label: @tr("Confirm password");
+                        secret: !show-password.checked;
+                        text <=> root.confirmation;
+                        accepted => {
+                            if (root.can-confirm) {
+                                root.confirm();
+                            }
+                        }
                     }
 
-                    if !root.storage-supported: Text {
-                        text: @tr("not supported yet");
-                        font-italic: true;
-                        color: Tone.quiet();
-                    }
-                }
-
-                PathField {
-                    label: @tr("Key storage folder");
-                    text <=> root.path;
-                    browse => {
-                        root.browse();
+                    show-password := CheckBox {
+                        text: @tr("Show password");
                     }
                 }
+            }
 
-                password-input := TextField {
-                    label: @tr("New password");
-                    secret: !show-password.checked;
-                    text <=> root.password;
+            if !root.error.is-empty: VerticalLayout {
+                vertical-stretch: 0;
+                padding-top: Metrics.space-sm;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-bottom: Metrics.space-sm;
+
+                StatusArea {
+                    message: root.error;
+                    error: true;
                 }
+            }
 
-                TextField {
-                    label: @tr("Confirm password");
-                    secret: !show-password.checked;
-                    text <=> root.confirmation;
-                    accepted => {
-                        if (root.can-confirm) {
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: @tr("Confirm");
+                        primary: true;
+                        enabled: root.can-confirm;
+                        clicked => {
                             root.confirm();
                         }
                     }
-                }
 
-                show-password := CheckBox {
-                    text: @tr("Show password");
-                }
-            }
-
-            if !root.error.is-empty: StatusArea {
-                message: root.error;
-                error: true;
-            }
-            actions := ActionBar {
-                Button {
-                    text: @tr("Confirm");
-                    primary: true;
-                    enabled: root.can-confirm;
-                    clicked => {
-                        root.confirm();
-                    }
-                }
-
-                Button {
-                    text: @tr("Cancel");
-                    clicked => {
-                        root.cancel();
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.cancel();
+                        }
                     }
                 }
             }

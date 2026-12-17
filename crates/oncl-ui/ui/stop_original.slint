@@ -3,10 +3,11 @@
 // Rust.
 
 import { Button } from "std-widgets.slint";
-import { ActionBar, BusyRow, DialogScroll, EscapeScope, Metrics, StatusArea } from "common.slint";
+import { ActionBar, BusyRow, DialogScroll, EscapeScope, FooterBar, Metrics, StatusArea, SurfaceCard, Theme, Type } from "common.slint";
 
 export component StopOriginalWindow inherits Window {
     title: @tr("Stop the original NCALayer");
+    background: Theme.canvas();
     min-width: Metrics.dialog-min-width;
     min-height: Metrics.min-height;
     // Ending another program is never the default: Enter alone leaves the window.
@@ -37,41 +38,73 @@ export component StopOriginalWindow inherits Window {
                 root.dismiss();
             }
         }
-        VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
-            DialogScroll {
-                Text {
-                    text: root.question;
-                    wrap: word-wrap;
-                }
-            }
 
-            if root.busy: BusyRow {
-                label: @tr("Please wait…");
-            }
-            status := StatusArea {
-                // No outcome yet: no room for it.
-                max-height: root.message.is-empty ? 0px : 1000px;
-                message: root.message;
-                error: root.message-is-error;
-            }
-            actions := ActionBar {
-                if !root.done: Button {
-                    text: @tr("Stop");
-                    enabled: !root.busy;
-                    clicked => {
-                        root.stop();
+        VerticalLayout {
+            padding: 0px;
+            spacing: 0px;
+
+            DialogScroll {
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                SurfaceCard {
+                    vertical-stretch: 0;
+                    accent-tone: 4;
+
+                    Text {
+                        text: root.question;
+                        font-size: Type.body;
+                        color: Theme.text-primary();
+                        wrap: word-wrap;
                     }
                 }
+            }
 
-                // The default, as in every question that cannot be undone.
-                dismiss-button := Button {
-                    text: root.done ? @tr("Close") : @tr("Cancel");
-                    primary: true;
-                    enabled: !root.busy;
-                    clicked => {
-                        root.dismiss();
+            if root.busy: VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-top: Metrics.space-sm;
+                padding-bottom: Metrics.space-xs;
+
+                BusyRow {
+                    label: @tr("Please wait…");
+                }
+            }
+
+            VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-top: root.message.is-empty ? 0px : Metrics.space-sm;
+                padding-bottom: root.message.is-empty ? 0px : Metrics.space-sm;
+
+                status := StatusArea {
+                    // No outcome yet: no room for it, and not on the Tab ring.
+                    max-height: root.message.is-empty ? 0px : 1000px;
+                    message: root.message;
+                    error: root.message-is-error;
+                }
+            }
+
+            FooterBar {
+                actions := ActionBar {
+                    if !root.done: Button {
+                        text: @tr("Stop");
+                        enabled: !root.busy;
+                        clicked => {
+                            root.stop();
+                        }
+                    }
+
+                    // The default, as in every question that cannot be undone.
+                    dismiss-button := Button {
+                        text: root.done ? @tr("Close") : @tr("Cancel");
+                        primary: true;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.dismiss();
+                        }
                     }
                 }
             }

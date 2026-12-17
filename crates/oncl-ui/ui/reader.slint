@@ -2,13 +2,27 @@
 // storage.
 
 import { Button, StandardListView } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, Hint, Metrics, NameText, StatusText, Subheading } from "common.slint";
+import {
+    ActionBar,
+    Callout,
+    DialogScroll,
+    EscapeScope,
+    FooterBar,
+    Hint,
+    Metrics,
+    NameText,
+    RequestBanner,
+    SurfaceCard,
+    Theme,
+    Type,
+} from "common.slint";
 
 export component ReaderDialog inherits Window {
     title: "OpenNCALayer";
     always-on-top: true;
     min-width: Metrics.dialog-min-width;
     min-height: Metrics.min-height;
+    background: Theme.canvas();
 
     // The requesting page's origin.
     in property <string> origin;
@@ -37,66 +51,78 @@ export component ReaderDialog inherits Window {
         escape => {
             root.cancel();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            spacing: 0px;
+
             DialogScroll {
-                NameText {
-                    text: @tr("Request from: {}", root.origin);
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                RequestBanner {
+                    requester-text: @tr("Request from: {}", root.origin);
+                    action-label: @tr("Key storage selection");
+                    action-tone: 0;
                 }
 
-                Subheading {
-                    text: @tr("Key storage selection");
-                }
+                SurfaceCard {
+                    inner-spacing: Metrics.space-sm;
 
-                NameText {
-                    text: @tr("Storage type: {}", root.storage);
-                }
+                    NameText {
+                        text: @tr("Storage type: {}", root.storage);
+                        font-size: Type.label;
+                        font-weight: 600;
+                        color: Theme.text-secondary();
+                    }
 
-                StandardListView {
-                    min-height: 120px;
-                    model: root.readers;
-                    current-item <=> root.reader-index;
-                    accessible-label: @tr("Key storage selection");
-                }
+                    StandardListView {
+                        min-height: 120px;
+                        model: root.readers;
+                        current-item <=> root.reader-index;
+                        accessible-label: @tr("Key storage selection");
+                    }
 
-                if !root.reader-note.is-empty: Text {
-                    text: root.reader-note;
-                    wrap: word-wrap;
-                }
+                    if !root.reader-note.is-empty: Callout {
+                        text: root.reader-note;
+                        tone: 0;
+                        compact: true;
+                    }
 
-                Hint {
-                    text: @tr("Token support is experimental: checked on an emulator only");
-                    font-italic: true;
+                    Hint {
+                        text: @tr("Token support is experimental: checked on an emulator only");
+                        font-italic: true;
+                    }
                 }
             }
 
-            actions := ActionBar {
-                Button {
-                    text: @tr("Refresh");
-                    enabled: !root.scanning;
-                    clicked => {
-                        root.refresh();
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: @tr("Refresh");
+                        enabled: !root.scanning;
+                        clicked => {
+                            root.refresh();
+                        }
                     }
-                }
 
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
-
-                Button {
-                    text: @tr("Choose");
-                    primary: true;
-                    enabled: root.can-choose;
-                    clicked => {
-                        root.choose();
+                    Rectangle {
+                        horizontal-stretch: 1;
                     }
-                }
 
-                Button {
-                    text: @tr("Cancel");
-                    clicked => {
-                        root.cancel();
+                    Button {
+                        text: @tr("Choose");
+                        primary: true;
+                        enabled: root.can-choose;
+                        clicked => {
+                            root.choose();
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.cancel();
+                        }
                     }
                 }
             }

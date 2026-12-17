@@ -1,25 +1,31 @@
 // The busy indicator between the storage and key dialogs: the key store is opening.
 
-import { BusyRow, Metrics, NameText } from "common.slint";
+import { BusyRow, Metrics, RequestBanner, SurfaceCard, Theme } from "common.slint";
 
 export component BusyDialog inherits Window {
     title: "OpenNCALayer";
     always-on-top: true;
     min-width: Metrics.dialog-min-width;
+    background: Theme.canvas();
 
     // The requesting page's origin.
     in property <string> origin;
 
     VerticalLayout {
         padding: Metrics.pad;
-        spacing: Metrics.gap;
+        spacing: Metrics.space-md;
         alignment: start;
-        NameText {
-            text: @tr("Request from: {}", root.origin);
+
+        RequestBanner {
+            requester-text: @tr("Request from: {}", root.origin);
+            action-tone: 0;
+            compact: true;
         }
 
-        BusyRow {
-            label: @tr("Opening the key store…");
+        SurfaceCard {
+            BusyRow {
+                label: @tr("Opening the key store…");
+            }
         }
     }
 }

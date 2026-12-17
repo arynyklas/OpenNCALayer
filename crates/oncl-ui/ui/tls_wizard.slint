@@ -3,8 +3,8 @@
 // check in the browser. Every write to a trust store waits for a confirmation here. The texts
 // of the states are composed in Rust.
 
-import { Button, CheckBox, ComboBox, ListView, Palette, TabWidget } from "std-widgets.slint";
-import { ActionBar, BusyRow, DialogScroll, EscapeScope, FieldLabel, Hint, LinkButton, Metrics, NameText, PathField, StatusArea, Subheading, Tone } from "common.slint";
+import { Button, CheckBox, ComboBox, TabWidget } from "std-widgets.slint";
+import { ActionBar, BusyRow, Callout, DialogScroll, EscapeScope, FooterBar, Hint, Metrics, NameText, PathField, StatusArea, SurfaceCard, Theme, Type } from "common.slint";
 
 // A trust store the install buttons act on.
 export struct TrustStoreRow {
@@ -21,6 +21,7 @@ export struct BrowserRow {
 
 export component TlsWizardWindow inherits Window {
     title: @tr("Certificate for browsers");
+    background: Theme.canvas();
     min-width: Metrics.wide-min-width;
     min-height: Metrics.wide-min-height;
     preferred-width: 640px;
@@ -97,305 +98,453 @@ export component TlsWizardWindow inherits Window {
                 root.dismiss();
             }
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
-            TabWidget {
-                current-index <=> root.tab;
-                Tab {
-                    title: @tr("Status");
-                    VerticalLayout {
-                        spacing: Metrics.gap;
-                        DialogScroll {
-                            Text {
-                                text: root.status-text;
-                                wrap: word-wrap;
+            padding: 0px;
+            spacing: 0px;
+
+            VerticalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
+                padding-top: Metrics.space-md;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-bottom: Metrics.space-sm;
+
+                TabWidget {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    current-index <=> root.tab;
+
+                    Tab {
+                        title: @tr("Status");
+                        VerticalLayout {
+                            spacing: Metrics.space-sm;
+
+                            DialogScroll {
+                                content-pad: Metrics.space-sm;
+                                content-spacing: Metrics.space-md;
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    accent-tone: 0;
+                                    title: @tr("Status");
+
+                                    Text {
+                                        text: root.status-text;
+                                        font-size: Type.body;
+                                        color: Theme.text-primary();
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    title: @tr("Trust (read only)");
+
+                                    Text {
+                                        text: root.trust-text;
+                                        font-size: Type.body;
+                                        color: Theme.text-secondary();
+                                        wrap: word-wrap;
+                                    }
+                                }
                             }
 
-                            Subheading {
-                                text: @tr("Trust (read only)");
-                            }
-
-                            Text {
-                                text: root.trust-text;
-                                wrap: word-wrap;
-                            }
-                        }
-
-                        ActionBar {
-                            Button {
-                                text: @tr("Check again");
-                                enabled: !root.busy && !root.asking;
-                                clicked => {
-                                    root.refresh();
+                            ActionBar {
+                                Button {
+                                    text: @tr("Check again");
+                                    enabled: !root.busy && !root.asking;
+                                    clicked => {
+                                        root.refresh();
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                Tab {
-                    title: @tr("Source");
-                    VerticalLayout {
-                        spacing: Metrics.gap;
-                        DialogScroll {
-                            FieldLabel {
-                                text: @tr("Source");
-                            }
+                    Tab {
+                        title: @tr("Source");
+                        VerticalLayout {
+                            spacing: Metrics.space-sm;
 
-                            ComboBox {
-                                enabled: !root.busy && !root.asking;
-                                model: [@tr("Create my own certificate"), @tr("Use mkcert"), @tr("My own certificate (import)")];
-                                current-index <=> root.source;
-                                accessible-label: @tr("Source");
-                            }
+                            DialogScroll {
+                                content-pad: Metrics.space-sm;
+                                content-spacing: Metrics.space-md;
 
-                            if root.source == 0: Text {
-                                text: @tr("OpenNCALayer creates a local CA that can only certify 127.0.0.1, ::1 and localhost, issues the certificate and destroys the CA's key at once. Install the new CA on the «Installation» tab.");
-                                wrap: word-wrap;
-                            }
-                            if root.source == 1: VerticalLayout {
-                                spacing: Metrics.gap;
-                                Text {
-                                    text: root.mkcert-text;
-                                    wrap: word-wrap;
-                                }
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    title: @tr("Source");
+                                    inner-spacing: Metrics.space-md;
 
-                                // The consent's long text wraps beside its box; the text is
-                                // the box's label, and clicking it toggles the box too.
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    consent := CheckBox {
-                                        enabled: !root.busy && !root.asking && root.mkcert-found;
-                                        checked <=> root.mkcert-consent;
-                                        accessible-label: consent-text.text;
-                                        toggled => {
-                                            root.consent-toggled(self.checked);
+                                    ComboBox {
+                                        enabled: !root.busy && !root.asking;
+                                        model: [@tr("Create my own certificate"), @tr("Use mkcert"), @tr("My own certificate (import)")];
+                                        current-index <=> root.source;
+                                        accessible-label: @tr("Source");
+                                    }
+
+                                    if root.source == 0: Callout {
+                                        tone: 0;
+                                        text: @tr("OpenNCALayer creates a local CA that can only certify 127.0.0.1, ::1 and localhost, issues the certificate and destroys the CA's key at once. Install the new CA on the «Installation» tab.");
+                                    }
+
+                                    if root.source == 1: VerticalLayout {
+                                        spacing: Metrics.space-sm;
+
+                                        if root.mkcert-text != "": Callout {
+                                            tone: root.mkcert-found ? 3 : 4;
+                                            text: root.mkcert-text;
+                                        }
+
+                                        // The consent's long text wraps beside its box; the text is
+                                        // the box's label, and clicking it toggles the box too.
+                                        Rectangle {
+                                            background: Theme.card-subtle();
+                                            border-width: 1px;
+                                            border-color: Theme.border();
+                                            border-radius: Metrics.radius-sm;
+
+                                            HorizontalLayout {
+                                                padding: Metrics.space-sm;
+                                                spacing: Metrics.space-sm;
+
+                                                consent := CheckBox {
+                                                    enabled: !root.busy && !root.asking && root.mkcert-found;
+                                                    checked <=> root.mkcert-consent;
+                                                    accessible-label: consent-text.text;
+                                                    toggled => {
+                                                        root.consent-toggled(self.checked);
+                                                    }
+                                                }
+
+                                                consent-text := Text {
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                    font-size: Type.label;
+                                                    color: Theme.text-primary();
+                                                    wrap: word-wrap;
+                                                    text: @tr("I agree that OpenNCALayer reads the mkcert CA key rootCA-key.pem at every renewal (it is never copied). Untick to withdraw the consent.");
+
+                                                    TouchArea {
+                                                        enabled: consent.enabled;
+                                                        mouse-cursor: consent.enabled ? pointer : default;
+                                                        clicked => {
+                                                            root.mkcert-consent = !root.mkcert-consent;
+                                                            root.consent-toggled(root.mkcert-consent);
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
 
-                                    consent-text := Text {
-                                        horizontal-stretch: 1;
-                                        vertical-alignment: center;
-                                        wrap: word-wrap;
-                                        text: @tr("I agree that OpenNCALayer reads the mkcert CA key rootCA-key.pem at every renewal (it is never copied). Untick to withdraw the consent.");
-                                        TouchArea {
-                                            enabled: consent.enabled;
-                                            clicked => {
-                                                root.mkcert-consent = !root.mkcert-consent;
-                                                root.consent-toggled(root.mkcert-consent);
+                                    if root.source == 2: VerticalLayout {
+                                        spacing: Metrics.space-sm;
+
+                                        Callout {
+                                            tone: 0;
+                                            text: @tr("A certificate for 127.0.0.1 with serverAuth, ECDSA P-256/P-384 or RSA of 2048 bits and more, not signed with SHA-1, and its key (PEM).");
+                                        }
+
+                                        PathField {
+                                            label: @tr("Certificate chain (PEM)");
+                                            placeholder: @tr("Certificate chain (PEM)");
+                                            field-enabled: !root.busy && !root.asking;
+                                            text <=> root.chain-path;
+                                            browse => {
+                                                root.browse-chain();
+                                            }
+                                        }
+
+                                        PathField {
+                                            label: @tr("Private key (PEM)");
+                                            placeholder: @tr("Private key (PEM)");
+                                            field-enabled: !root.busy && !root.asking;
+                                            text <=> root.key-path;
+                                            browse => {
+                                                root.browse-key();
                                             }
                                         }
                                     }
                                 }
                             }
-                            if root.source == 2: VerticalLayout {
-                                spacing: Metrics.gap;
-                                Text {
-                                    text: @tr("A certificate for 127.0.0.1 with serverAuth, ECDSA P-256/P-384 or RSA of 2048 bits and more, not signed with SHA-1, and its key (PEM).");
-                                    wrap: word-wrap;
-                                }
 
-                                PathField {
-                                    label: @tr("Certificate chain (PEM)");
-                                    placeholder: @tr("Certificate chain (PEM)");
-                                    field-enabled: !root.busy && !root.asking;
-                                    text <=> root.chain-path;
-                                    browse => {
-                                        root.browse-chain();
+                            ActionBar {
+                                Button {
+                                    text: root.source == 2 ? @tr("Use this certificate") : @tr("Issue the certificate");
+                                    primary: true;
+                                    enabled: root.can-issue && !root.asking;
+                                    clicked => {
+                                        root.issue();
                                     }
-                                }
-
-                                PathField {
-                                    label: @tr("Private key (PEM)");
-                                    placeholder: @tr("Private key (PEM)");
-                                    field-enabled: !root.busy && !root.asking;
-                                    text <=> root.key-path;
-                                    browse => {
-                                        root.browse-key();
-                                    }
-                                }
-                            }
-                        }
-
-                        ActionBar {
-                            Button {
-                                text: root.source == 2 ? @tr("Use this certificate") : @tr("Issue the certificate");
-                                primary: true;
-                                enabled: root.can-issue && !root.asking;
-                                clicked => {
-                                    root.issue();
                                 }
                             }
                         }
                     }
-                }
 
-                Tab {
-                    title: @tr("Installation");
-                    VerticalLayout {
-                        DialogScroll {
-                            Text {
-                                text: root.install-text;
-                                wrap: word-wrap;
-                            }
+                    Tab {
+                        title: @tr("Installation");
+                        VerticalLayout {
+                            DialogScroll {
+                                content-pad: Metrics.space-sm;
+                                content-spacing: Metrics.space-md;
 
-                            for row[i] in root.stores: HorizontalLayout {
-                                padding: 4px;
-                                spacing: Metrics.gap;
-                                CheckBox {
-                                    enabled: !root.busy && !root.asking;
-                                    checked: row.selected;
-                                    accessible-label: row.label;
-                                    toggled => {
-                                        root.store-toggled(i, self.checked);
+                                if root.install-text != "": Callout {
+                                    tone: 0;
+                                    text: root.install-text;
+                                }
+
+                                if root.stores.length > 0: VerticalLayout {
+                                    spacing: Metrics.space-sm;
+
+                                    for row[i] in root.stores: Rectangle {
+                                        min-width: 0px;
+                                        background: row.selected ? Theme.accent-soft() : Theme.card();
+                                        border-width: 1px;
+                                        border-color: row.selected ? Theme.accent-border() : Theme.border();
+                                        border-radius: Metrics.radius-md;
+
+                                        TouchArea {
+                                            enabled: !root.busy && !root.asking;
+                                            mouse-cursor: (!root.busy && !root.asking) ? pointer : default;
+                                            clicked => {
+                                                root.store-toggled(i, !row.selected);
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            min-width: 0px;
+                                            padding: 10px;
+                                            spacing: Metrics.space-sm;
+
+                                            CheckBox {
+                                                enabled: !root.busy && !root.asking;
+                                                checked: row.selected;
+                                                accessible-label: row.label;
+                                                accessible-description: row.state;
+                                                toggled => {
+                                                    root.store-toggled(i, self.checked);
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                spacing: 2px;
+
+                                                NameText {
+                                                    text: row.label;
+                                                    font-size: Type.body;
+                                                    font-weight: 700;
+                                                    color: row.selected ? Theme.accent-text() : Theme.text-primary();
+                                                }
+
+                                                Text {
+                                                    text: row.state;
+                                                    font-size: Type.caption;
+                                                    color: Theme.text-secondary();
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    NameText {
-                                        text: row.label;
-                                        font-weight: 700;
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    inner-spacing: Metrics.space-sm;
+
+                                    HorizontalLayout {
+                                        spacing: Metrics.space-sm;
+                                        alignment: start;
+
+                                        Button {
+                                            text: @tr("Install my CA into the user's store");
+                                            enabled: !root.busy && !root.asking && root.can-install-ca;
+                                            clicked => {
+                                                root.install-ca();
+                                            }
+                                        }
+
+                                        Button {
+                                            text: @tr("Remove");
+                                            enabled: !root.busy && !root.asking && root.can-install-ca;
+                                            clicked => {
+                                                root.remove-ca();
+                                            }
+                                        }
                                     }
 
-                                    Text {
-                                        text: row.state;
-                                        wrap: word-wrap;
+                                    Rectangle {
+                                        height: 1px;
+                                        background: Theme.border();
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: Metrics.space-sm;
+                                        alignment: start;
+
+                                        Button {
+                                            text: @tr("Download and install the NCA roots");
+                                            enabled: !root.busy && !root.asking;
+                                            clicked => {
+                                                root.install-nca();
+                                            }
+                                        }
+
+                                        Button {
+                                            text: @tr("Remove the NCA roots");
+                                            enabled: !root.busy && !root.asking;
+                                            clicked => {
+                                                root.remove-nca();
+                                            }
+                                        }
                                     }
                                 }
-                            }
 
-                            HorizontalLayout {
-                                spacing: Metrics.gap;
-                                alignment: start;
-                                Button {
-                                    text: @tr("Install my CA into the user's store");
-                                    enabled: !root.busy && !root.asking && root.can-install-ca;
-                                    clicked => {
-                                        root.install-ca();
-                                    }
-                                }
-
-                                Button {
-                                    text: @tr("Remove");
-                                    enabled: !root.busy && !root.asking && root.can-install-ca;
-                                    clicked => {
-                                        root.remove-ca();
-                                    }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: Metrics.gap;
-                                alignment: start;
-                                Button {
-                                    text: @tr("Download and install the NCA roots");
-                                    enabled: !root.busy && !root.asking;
-                                    clicked => {
-                                        root.install-nca();
-                                    }
-                                }
-
-                                Button {
-                                    text: @tr("Remove the NCA roots");
-                                    enabled: !root.busy && !root.asking;
-                                    clicked => {
-                                        root.remove-nca();
-                                    }
-                                }
-                            }
-
-                            if root.has-replaced: VerticalLayout {
-                                spacing: Metrics.gap;
-                                Text {
+                                if root.has-replaced: Callout {
+                                    tone: 4;
                                     text: root.replaced-text;
-                                    wrap: word-wrap;
-                                }
 
-                                HorizontalLayout {
-                                    alignment: start;
-                                    Button {
-                                        text: @tr("Remove the old one");
-                                        enabled: !root.busy && !root.asking;
-                                        clicked => {
-                                            root.remove-replaced();
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        padding-top: Metrics.space-xs;
+
+                                        Button {
+                                            text: @tr("Remove the old one");
+                                            enabled: !root.busy && !root.asking;
+                                            clicked => {
+                                                root.remove-replaced();
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                Tab {
-                    title: @tr("Check");
-                    VerticalLayout {
-                        DialogScroll {
-                            Text {
-                                text: @tr("Open the self-test page in each browser you use. A browser that opened the page and ran it appears in the list below. Only a page that opened without a certificate warning means the browser trusts the certificate: if you clicked through a warning, the browser is listed but does not trust it.");
-                                wrap: word-wrap;
-                            }
+                    Tab {
+                        title: @tr("Check");
+                        VerticalLayout {
+                            DialogScroll {
+                                content-pad: Metrics.space-sm;
+                                content-spacing: Metrics.space-md;
 
-                            HorizontalLayout {
-                                alignment: start;
-                                Button {
-                                    text: @tr("Open the check in the browser");
-                                    enabled: !root.asking;
-                                    clicked => {
-                                        root.open-selftest();
+                                Callout {
+                                    tone: 0;
+                                    text: @tr("Open the self-test page in each browser you use. A browser that opened the page and ran it appears in the list below. Only a page that opened without a certificate warning means the browser trusts the certificate: if you clicked through a warning, the browser is listed but does not trust it.");
+                                }
+
+                                SurfaceCard {
+                                    vertical-stretch: 0;
+                                    inner-spacing: Metrics.space-sm;
+
+                                    HorizontalLayout {
+                                        alignment: start;
+
+                                        Button {
+                                            text: @tr("Open the check in the browser");
+                                            enabled: !root.asking;
+                                            clicked => {
+                                                root.open-selftest();
+                                            }
+                                        }
+                                    }
+
+                                    if root.selftest-url != "": Rectangle {
+                                        background: Theme.card-subtle();
+                                        border-width: 1px;
+                                        border-color: Theme.border();
+                                        border-radius: Metrics.radius-sm;
+
+                                        HorizontalLayout {
+                                            padding: Metrics.space-sm;
+
+                                            NameText {
+                                                text: root.selftest-url;
+                                                font-size: Type.caption;
+                                                color: Theme.text-secondary();
+                                            }
+                                        }
                                     }
                                 }
-                            }
 
-                            NameText {
-                                text: root.selftest-url;
-                                color: Tone.quiet();
-                            }
+                                if root.browsers.length > 0: VerticalLayout {
+                                    spacing: Metrics.space-sm;
 
-                            for row in root.browsers: HorizontalLayout {
-                                padding: 4px;
-                                spacing: Metrics.gap;
-                                Text {
-                                    text: "✓";
-                                    color: Tone.success();
-                                    font-weight: 700;
+                                    for row in root.browsers: SurfaceCard {
+                                        vertical-stretch: 0;
+                                        inner-pad: 10px;
+
+                                        HorizontalLayout {
+                                            min-width: 0px;
+                                            spacing: Metrics.space-sm;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 8px;
+                                                    height: 8px;
+                                                    border-radius: 4px;
+                                                    background: Theme.info-bar();
+                                                }
+                                            }
+
+                                            NameText {
+                                                text: row.browser;
+                                                font-size: Type.body;
+                                                font-weight: 600;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+
+                                            Text {
+                                                text: row.seen;
+                                                font-size: Type.caption;
+                                                color: Theme.text-muted();
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
                                 }
 
-                                NameText {
-                                    text: row.browser;
-                                    horizontal-stretch: 1;
+                                if root.browsers.length == 0: Hint {
+                                    text: @tr("No browser has opened the page yet.");
                                 }
-
-                                Text {
-                                    text: row.seen;
-                                    color: Tone.quiet();
-                                }
-                            }
-
-                            if root.browsers.length == 0: Hint {
-                                text: @tr("No browser has opened the page yet.");
                             }
                         }
                     }
                 }
             }
 
-            if root.busy: BusyRow {
-                label: @tr("Please wait…");
+            if root.busy || !root.message.is-empty: VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-top: Metrics.space-sm;
+                padding-bottom: Metrics.space-sm;
+                spacing: Metrics.space-sm;
+
+                if root.busy: BusyRow {
+                    label: @tr("Please wait…");
+                }
+
+                if !root.message.is-empty: StatusArea {
+                    message: root.message;
+                    error: root.message-is-error;
+                }
             }
-            if !root.message.is-empty: StatusArea {
-                message: root.message;
-                error: root.message-is-error;
-            }
-            actions := ActionBar {
-                Button {
-                    text: @tr("Close");
-                    primary: true;
-                    // Closing waits for the running action: its outcome is shown here.
-                    enabled: !root.busy && !root.asking;
-                    clicked => {
-                        root.dismiss();
+
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: @tr("Close");
+                        // Closing waits for the running action: its outcome is shown here.
+                        enabled: !root.busy && !root.asking;
+                        clicked => {
+                            root.dismiss();
+                        }
                     }
                 }
             }
@@ -404,11 +553,11 @@ export component TlsWizardWindow inherits Window {
         // The confirmation, above everything else; the window's size does not depend on it. The
         // keyboard goes to it when it appears, on «Cancel»: Enter alone writes nothing.
         if root.asking: Rectangle {
-            x: 0;
-            y: 0;
+            x: 0px;
+            y: 0px;
             width: root.width;
             height: root.height;
-            background: #00000080;
+            background: #00000090;
             TouchArea { }
 
             Rectangle {
@@ -416,36 +565,61 @@ export component TlsWizardWindow inherits Window {
                 height: min(question.preferred-height, root.height - 24px);
                 x: (root.width - self.width) / 2;
                 y: (root.height - self.height) / 2;
-                background: Palette.background;
-                border-radius: 6px;
+                background: Theme.card();
+                border-radius: Metrics.radius-lg;
                 border-width: 1px;
-                border-color: Palette.border;
+                border-color: Theme.border-strong();
+                clip: true;
+
                 question := VerticalLayout {
                     width: parent.width;
-                    padding: Metrics.pad;
-                    spacing: Metrics.gap;
+                    height: parent.height;
+                    spacing: 0px;
                     init => {
                         refuse.focus();
                     }
-                    StatusArea {
-                        message: root.confirm-text;
-                        neutral: true;
-                        limit: 240px;
+
+                    HorizontalLayout {
+                        padding-top: 2px;
+                        padding-left: 6px;
+                        padding-right: 6px;
+
+                        Rectangle {
+                            height: 3px;
+                            border-radius: 1.5px;
+                            background: Theme.warning-bar();
+                        }
                     }
 
-                    ActionBar {
-                        Button {
-                            text: @tr("Yes");
-                            clicked => {
-                                root.confirm();
-                            }
-                        }
+                    VerticalLayout {
+                        vertical-stretch: 1;
+                        min-height: 0px;
+                        padding: Metrics.pad;
 
-                        refuse := Button {
-                            text: @tr("Cancel");
-                            primary: true;
-                            clicked => {
-                                root.cancel-confirm();
+                        StatusArea {
+                            vertical-stretch: 1;
+                            min-height: 0px;
+                            message: root.confirm-text;
+                            neutral: true;
+                            limit: 200px;
+                        }
+                    }
+
+                    FooterBar {
+                        ActionBar {
+                            Button {
+                                text: @tr("Yes");
+                                clicked => {
+                                    root.confirm();
+                                }
+                            }
+
+                            refuse := Button {
+                                text: @tr("Cancel");
+                                primary: true;
+                                clicked => {
+                                    root.cancel-confirm();
+                                }
                             }
                         }
                     }

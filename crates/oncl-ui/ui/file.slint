@@ -1,13 +1,24 @@
 // The file chooser's own window: who asks, and the system file dialog on top of it.
 
 import { Button } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, Metrics, NameText, Subheading } from "common.slint";
+import {
+    ActionBar,
+    DialogScroll,
+    EscapeScope,
+    FooterBar,
+    Metrics,
+    RequestBanner,
+    Subheading,
+    SurfaceCard,
+    Theme,
+} from "common.slint";
 
 export component FileDialog inherits Window {
     title: "OpenNCALayer";
     always-on-top: true;
     min-width: Metrics.dialog-min-width;
     min-height: Metrics.min-height;
+    background: Theme.canvas();
     forward-focus: browse-button;
 
     // The requesting page's origin.
@@ -28,36 +39,42 @@ export component FileDialog inherits Window {
         escape => {
             root.cancel();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            spacing: 0px;
+
             DialogScroll {
-                NameText {
-                    text: @tr("Request from: {}", root.origin);
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                RequestBanner {
+                    requester-text: @tr("Request from: {}", root.origin);
+                    plugin-text: root.source-line;
+                    action-tone: 0;
                 }
 
-                if root.source != "": NameText {
-                    text: root.source-line;
-                }
-
-                Subheading {
-                    text: root.heading;
+                SurfaceCard {
+                    Subheading {
+                        text: root.heading;
+                    }
                 }
             }
 
-            actions := ActionBar {
-                browse-button := Button {
-                    text: @tr("Browse…");
-                    primary: true;
-                    clicked => {
-                        root.browse();
+            FooterBar {
+                actions := ActionBar {
+                    browse-button := Button {
+                        text: @tr("Browse…");
+                        primary: true;
+                        clicked => {
+                            root.browse();
+                        }
                     }
-                }
 
-                Button {
-                    text: @tr("Cancel");
-                    clicked => {
-                        root.cancel();
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.cancel();
+                        }
                     }
                 }
             }

@@ -1,7 +1,18 @@
 // A plugin's message: who shows it, how it looks and its text (plain text, not markup).
 
-import { Button, Palette } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, Metrics, NameText, Subheading, Tone } from "common.slint";
+import { Button } from "std-widgets.slint";
+import {
+    ActionBar,
+    DialogScroll,
+    EscapeScope,
+    FooterBar,
+    Metrics,
+    RequestBanner,
+    Subheading,
+    SurfaceCard,
+    Theme,
+    Type,
+} from "common.slint";
 
 export component MessageDialog inherits Window {
     title: "OpenNCALayer";
@@ -9,6 +20,7 @@ export component MessageDialog inherits Window {
     min-width: Metrics.dialog-min-width;
     min-height: Metrics.min-height;
     max-width: 640px;
+    background: Theme.canvas();
     forward-focus: ok-button;
 
     // The requesting page's origin.
@@ -32,40 +44,53 @@ export component MessageDialog inherits Window {
     callback ok();
     callback cancel();
 
+    private property <int> semantic-tone: root.kind == 2 ? 5 : root.kind == 1 ? 4 : 0;
+
     EscapeScope {
         escape => {
             root.cancel();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            spacing: 0px;
+
             body := DialogScroll {
-                Text {
-                    text: root.requester;
-                    wrap: word-wrap;
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                RequestBanner {
+                    requester-text: root.requester;
+                    plugin-text: root.source == "" ? "" : @tr("Plugin: {}", root.source);
+                    action-label: root.heading;
+                    action-tone: root.semantic-tone;
                 }
 
-                NameText {
-                    text: @tr("Plugin: {}", root.source);
-                }
+                SurfaceCard {
+                    accent-tone: root.semantic-tone;
+                    inner-spacing: Metrics.space-sm;
 
-                Subheading {
-                    text: root.heading;
-                    color: root.kind == 2 ? Tone.error() : root.kind == 1 ? Tone.warning() : Palette.foreground;
-                }
+                    Subheading {
+                        text: root.heading;
+                        color: root.kind == 2 ? Theme.danger-fg() : root.kind == 1 ? Theme.warning-fg() : Theme.text-primary();
+                    }
 
-                Text {
-                    text: root.text;
-                    wrap: word-wrap;
+                    Text {
+                        text: root.text;
+                        font-size: Type.body;
+                        color: Theme.text-primary();
+                        wrap: word-wrap;
+                    }
                 }
             }
 
-            actions := ActionBar {
-                ok-button := Button {
-                    text: @tr("OK");
-                    primary: true;
-                    clicked => {
-                        root.ok();
+            FooterBar {
+                actions := ActionBar {
+                    ok-button := Button {
+                        text: @tr("OK");
+                        primary: true;
+                        clicked => {
+                            root.ok();
+                        }
                     }
                 }
             }

@@ -595,3 +595,36 @@ msgstr "Размер окон и текста"
 
 msgid "Text of the window"
 msgstr "Текст окна"
+
+msgid "Navigation"
+msgstr "Разделы"
+
+msgid "Result"
+msgstr "Результат"
+
+msgid "Sign documents with a key store in CMS, XML, PDF, JWS or JWT."
+msgstr "Подпись документов ключом из хранилища в форматах CMS, XML, PDF, JWS или JWT."
+
+msgid "Check signatures and see what was proven or could not be checked."
+msgstr "Проверка подписей с отчётом о том, что доказано и что не проверено."
+
+msgid "Add time stamps and validation evidence to CAdES, XAdES and PAdES."
+msgstr "Добавление меток времени и данных проверки к CAdES, XAdES и PAdES."
+
+msgid "View public details of certificates, signatures, key stores and tokens."
+msgstr "Открытые сведения о сертификатах, подписях, хранилищах и токенах."
+
+msgid "About the tools"
+msgstr "О разделах"
+
+msgid "Parameters"
+msgstr "Параметры"
+
+msgid "Confirmation"
+msgstr "Подтверждение"
+
+msgid "Extend signatures"
+msgstr "Продлить подписи"
+
+msgid "Inspect details"
+msgstr "Открыть сведения"

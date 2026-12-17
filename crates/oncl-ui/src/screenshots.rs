@@ -408,3 +408,291 @@ fn wizard_services() -> TlsWizardServices {
         apply: Box::new(|| Applied::AfterRestart),
     }
 }
+
+/// Screenshots of the redesigned StorageDialog and WorkspaceWindow ("Инструменты") pages:
+/// Overview, Sign (setup, confirmation, result), Verify with ReportView, Hash, Inspect, and
+/// Plugins (list and consent).
+///
+/// `cargo test -p oncl-ui --lib workspace_screenshots -- --ignored`
+#[test]
+#[ignore = "writes screenshots to target/screenshots"]
+fn workspace_screenshots() {
+    use crate::ui::{
+        PluginGroupRow, PluginOperationRow, PluginsState, ReportRow, SigningState, StorageDialog,
+        StorageRow, ToolState, WorkspaceWindow,
+    };
+    use slint::{ModelRc, SharedString, StandardListViewItem, VecModel};
+
+    std::fs::create_dir_all(out_dir()).unwrap();
+    let last = offscreen::install();
+
+    let rows = |items: &[&str]| {
+        ModelRc::new(VecModel::from(
+            items
+                .iter()
+                .map(|s| StandardListViewItem::from(SharedString::from(*s)))
+                .collect::<Vec<_>>(),
+        ))
+    };
+    let strings = |items: &[&str]| {
+        ModelRc::new(VecModel::from(
+            items
+                .iter()
+                .map(|s| SharedString::from(*s))
+                .collect::<Vec<_>>(),
+        ))
+    };
+
+    // StorageDialog: signing (RU), authentication (RU), and error state (EN).
+    for (locale, code, auth, error) in [
+        (Locale::Ru, "ru-sign", false, ""),
+        (Locale::Ru, "ru-auth", true, ""),
+        (
+            Locale::En,
+            "en-error",
+            false,
+            "Wrong password or damaged key store file.",
+        ),
+    ] {
+        let ui = StorageDialog::new().unwrap();
+        select_language(locale);
+        ui.set_origin(if auth {
+            "https://idp.egov.kz".into()
+        } else {
+            "https://esf.gov.kz".into()
+        });
+        ui.set_authenticate(auth);
+        ui.set_storages(ModelRc::new(VecModel::from(vec![
+            StorageRow {
+                label: if locale == Locale::Ru {
+                    "PKCS12 (файл ключа)"
+                } else {
+                    "PKCS12 (key file)"
+                }
+                .into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Kaztoken".into(),
+                supported: false,
+                token: true,
+            },
+        ])));
+        ui.set_selected(0);
+        ui.set_path("keys/GOST512_test.p12".into());
+        ui.set_error(error.into());
+        ui.show().unwrap();
+        save(&last, 520, 480, &format!("storage-{code}"));
+        ui.hide().unwrap();
+    }
+
+    // WorkspaceWindow: Overview in RU and EN.
+    for (locale, code) in [(Locale::Ru, "ru"), (Locale::En, "en")] {
+        let ui = WorkspaceWindow::new().unwrap();
+        select_language(locale);
+        ui.set_section(0);
+        ui.set_status_kind(0);
+        ui.set_status_text(if locale == Locale::Ru {
+            "Готово".into()
+        } else {
+            "Ready".into()
+        });
+        ui.show().unwrap();
+        save(&last, 920, 600, &format!("workspace-overview-{code}"));
+        ui.hide().unwrap();
+    }
+
+    // WorkspaceWindow: Sign, Verify, Hash, Inspect, and Plugins (RU).
+    let ui = WorkspaceWindow::new().unwrap();
+    select_language(Locale::Ru);
+    ui.set_status_kind(2);
+    ui.set_status_text("Готово".into());
+    ui.show().unwrap();
+
+    // Sign step 0 (setup)
+    ui.set_section(1);
+    {
+        let s = ui.global::<SigningState>();
+        s.set_step(0);
+        s.set_step_title("Подписать документы".into());
+        s.set_trust_line("Запрос от: локальный оператор · Действие: подпись".into());
+        s.set_doc_path("documents/contract-2026.pdf".into());
+        s.set_docs(rows(&[
+            "contract-2026.pdf (128.4 КиБ)",
+            "invoice-042.xml (14.2 КиБ)",
+        ]));
+        s.set_store_path("keys/GOST512_test.p12".into());
+    }
+    save(&last, 920, 680, "workspace-sign-step0-ru");
+
+    // Sign step 2 (confirmation)
+    {
+        let s = ui.global::<SigningState>();
+        s.set_step(2);
+        s.set_step_title("Подтверждение подписи".into());
+        s.set_cert_line("ТЕСТОВ ТЕСТ · БИН 123456789021 · ТОО «Акме»".into());
+        s.set_outputs("Результаты: рядом с каждым документом".into());
+        s.set_profile_line("Формат: CMS / CAdES · уровень T (с меткой времени)".into());
+        s.set_frozen(rows(&[
+            "contract-2026.pdf · SHA-256: 9f86d081…",
+            "invoice-042.xml · SHA-256: 4b227777…",
+        ]));
+        s.set_confirm_label("Подписать 2 документа".into());
+        s.set_confirm_enabled(true);
+    }
+    save(&last, 920, 620, "workspace-sign-step2-ru");
+
+    // Sign step 4 (result with ReportView)
+    {
+        let s = ui.global::<SigningState>();
+        s.set_step(4);
+        s.set_step_title("Результат подписи".into());
+        s.set_report_headline("Подписано документов: 2 из 2".into());
+        s.set_report_tone(0);
+        s.set_report_rows(ModelRc::new(VecModel::from(vec![
+            ReportRow {
+                depth: 0,
+                tone: 0,
+                text: "contract-2026.pdf.p7s".into(),
+                detail: "CAdES-T · подпись создана и сохранена".into(),
+            },
+            ReportRow {
+                depth: 1,
+                tone: 0,
+                text: "Подписант: ТЕСТОВ ТЕСТ".into(),
+                detail: "ИИН 123456789011 · БИН 123456789021".into(),
+            },
+            ReportRow {
+                depth: 2,
+                tone: 0,
+                text: "Метка времени получена".into(),
+                detail: "TSA НУЦ РК · 19.11.2026 09:00 UTC".into(),
+            },
+        ])));
+    }
+    save(&last, 920, 600, "workspace-sign-result-ru");
+
+    // Verify (ToolPage + ReportView with mixed valid/caution/invalid rows)
+    ui.set_section(2);
+    {
+        let t = ui.global::<ToolState>();
+        t.set_title("Проверка подписей".into());
+        t.set_hint("Проверяет подписи CMS, CAdES, XML, XAdES, PDF, PAdES, JWS и JWT.".into());
+        t.set_format_label("Формат подписи".into());
+        t.set_formats(strings(&[
+            "CMS / CAdES (файл подписи)",
+            "XML (XMLDSig / XAdES)",
+            "PDF (PAdES)",
+        ]));
+        t.set_first_label("Файл подписи".into());
+        t.set_docs(rows(&["contract-2026.pdf.p7s", "old-act.pdf.p7s"]));
+        t.set_action_label("Проверить подписи".into());
+        t.set_report_headline("Проверено: 1 действительна, 1 требует внимания".into());
+        t.set_report_tone(1);
+        t.set_report_rows(ModelRc::new(VecModel::from(vec![
+            ReportRow {
+                depth: 0,
+                tone: 0,
+                text: "contract-2026.pdf.p7s — действительна".into(),
+                detail: "CAdES-T · цепочка до корня НУЦ РК проверена".into(),
+            },
+            ReportRow {
+                depth: 1,
+                tone: 0,
+                text: "ТЕСТОВ ТЕСТ · ТОО «Акме»".into(),
+                detail: "Статус по OCSP: действителен".into(),
+            },
+            ReportRow {
+                depth: 0,
+                tone: 2,
+                text: "old-act.pdf.p7s — сертификат отозван".into(),
+                detail: "Отзыв подтверждён списком CRL".into(),
+            },
+            ReportRow {
+                depth: 2,
+                tone: 1,
+                text: "Метка времени отсутствует".into(),
+                detail: "Невозможно подтвердить время создания подписи".into(),
+            },
+        ])));
+    }
+    save(&last, 920, 680, "workspace-verify-ru");
+
+    // Hash page with digest result
+    ui.set_section(6);
+    ui.set_hash_path("documents/contract-2026.pdf".into());
+    ui.set_hash_algorithm(0);
+    ui.set_hash_digest("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".into());
+    ui.set_hash_summary("contract-2026.pdf (131482 байт), алгоритм SHA-256".into());
+    save(&last, 920, 600, "workspace-hash-ru");
+
+    // Inspect page with certificate report
+    ui.set_section(7);
+    ui.set_inspect_kind(0);
+    ui.set_inspect_path("certs/signer.cer".into());
+    ui.set_inspect_report(
+        "Сертификатов: 1\n\nВладелец (CN): ТЕСТОВ ТЕСТ\nСерийный номер: 4105a0\nСрок действия: 01.03.2026 12:00 UTC — 01.03.2027 12:00 UTC\nОтпечаток SHA-256: 7a3f...91c2\n"
+            .into(),
+    );
+    save(&last, 920, 600, "workspace-inspect-ru");
+
+    // Plugins page: list step
+    ui.set_section(8);
+    {
+        let p = ui.global::<PluginsState>();
+        p.set_step(0);
+        p.set_title("Плагины".into());
+        p.set_intro("Операции установленных плагинов, доступные в ручном окне.".into());
+        p.set_open_label("Открыть".into());
+        p.set_refresh_label("Обновить".into());
+        p.set_groups(ModelRc::new(VecModel::from(vec![PluginGroupRow {
+            heading: "Плагин kz.acme.market, 1.2.0".into(),
+            name_caption: "Плагин называет себя:".into(),
+            name: "Маркет".into(),
+            operations: ModelRc::new(VecModel::from(vec![PluginOperationRow {
+                heading: "Операция sign-cms".into(),
+                key_line: "Применяет закрытый ключ".into(),
+                label_caption: "Плагин называет операцию:".into(),
+                label: "Подписать накладную".into(),
+                open_label: "Открыть sign-cms".into(),
+                can_open: true,
+            }])),
+        }])));
+    }
+    save(&last, 920, 600, "workspace-plugins-list-ru");
+
+    // Plugins page: consent step
+    {
+        let p = ui.global::<PluginsState>();
+        p.set_step(3);
+        p.set_title("Подтверждение операции плагина".into());
+        p.set_c_lead("Проверьте сведения хоста перед подтверждением применения ключа.".into());
+        p.set_c_trusted(strings(&[
+            "Плагин: kz.acme.market 1.2.0",
+            "Операция: sign-cms (CMS подпись, отсоединённая)",
+        ]));
+        p.set_c_key_heading("Ключ и сертификат".into());
+        p.set_c_key_lines(strings(&["Владелец: ТЕСТОВ ТЕСТ · ИИН 123456789011"]));
+        p.set_c_fingerprint_caption("Отпечаток сертификата (SHA-256)".into());
+        p.set_c_fingerprint("7a3f91c200112233445566778899aabb".into());
+        p.set_c_file_lines(strings(&["Файл: contract-2026.pdf (128.4 КиБ)"]));
+        p.set_c_file_sha_caption("SHA-256 документа".into());
+        p.set_c_file_sha("9f86d081884c7d659a2feaa0c55ad015".into());
+        p.set_c_package_caption("SHA-256 пакета плагина".into());
+        p.set_c_package_sha("04040404040404040404040404040404".into());
+        p.set_c_ttl("Разрешение действует один раз и истекает через 120 с.".into());
+        p.set_c_trust_note("Слова самого плагина показаны ниже в отдельной рамке.".into());
+        p.set_c_frame_name_caption("Плагин называет себя:".into());
+        p.set_c_frame_name("Маркет".into());
+        p.set_c_frame_caption("Плагин называет операцию:".into());
+        p.set_c_frame_label("Подписать накладную".into());
+        p.set_c_frame_lines(strings(&[]));
+        p.set_confirm_label("Подтвердить sign-cms".into());
+        p.set_confirm_enabled(true);
+        p.set_cancel_label("Отмена".into());
+    }
+    save(&last, 920, 640, "workspace-plugins-consent-ru");
+
+    ui.hide().unwrap();
+}

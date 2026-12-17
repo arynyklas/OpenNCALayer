@@ -1,8 +1,21 @@
 // The key dialog: one row per key of the opened store. Rows of keys whose OCSP check is
 // still running show a spinner and change in place when it ends.
 
-import { Button, Palette, ScrollView, Spinner, VerticalBox } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, NameText, StatusArea, Tone } from "common.slint";
+import { Button, ScrollView, Spinner } from "std-widgets.slint";
+import {
+    ActionBar,
+    Badge,
+    CheckIcon,
+    DialogScroll,
+    EscapeScope,
+    FooterBar,
+    Metrics,
+    NameText,
+    RequestBanner,
+    StatusArea,
+    Theme,
+    Type,
+} from "common.slint";
 
 // A key in the list.
 export struct KeyItem {
@@ -23,6 +36,7 @@ export component KeyDialog inherits Window {
     always-on-top: true;
     min-width: 520px;
     min-height: 320px;
+    background: Theme.canvas();
 
     // The requesting page's origin.
     in property <string> origin;
@@ -55,156 +69,316 @@ export component KeyDialog inherits Window {
     // Whether the button may be pressed: the selected key is enabled and the dialog is armed.
     out property <bool> can-sign: root.armed && root.selected >= 0 && root.keys[root.selected].enabled;
 
+    private property <int> action-tone: root.key-info ? 0 : root.authenticate ? 2 : 1;
+
     // Escape works from the first moment; the focus starts here, never on «Sign».
     forward-focus: keys;
     keys := EscapeScope {
         escape => {
             root.cancel();
         }
-    VerticalBox {
-        header := DialogScroll {
-            vertical-stretch: 0;
-            max-height: 110px;
-            NameText {
-                text: @tr("Request from: {}", root.origin);
-            }
 
-            Text {
-                text: root.key-info ? @tr("Action: key information") : root.authenticate ? @tr("Action: authentication") : @tr("Action: signing");
-                font-weight: 700;
-            }
+        VerticalLayout {
+            spacing: 0px;
 
-            if !root.detail.is-empty: Text {
-                text: root.detail;
-                wrap: char-wrap;
-            }
-        }
+            VerticalLayout {
+                vertical-stretch: 1;
+                padding-top: Metrics.pad;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-bottom: Metrics.space-sm;
+                spacing: Metrics.space-sm;
 
-        Text {
-            text: root.has-usable ? @tr("Choose a key") : @tr("No suitable key found");
-            color: root.has-usable ? Palette.foreground : Tone.error();
-        }
+                header := DialogScroll {
+                    vertical-stretch: 0;
+                    max-height: 118px;
+                    content-pad: 0px;
+                    content-spacing: Metrics.space-xs;
 
-        // Every row exists, so that Tab reaches each of them and scrolls it into view.
-        ScrollView {
-          vertical-stretch: 1;
-          min-height: 100px;
-          VerticalLayout {
-            alignment: start;
-            for row[i] in root.keys: Rectangle {
-                border-radius: 4px;
-                border-width: row-focus.has-focus ? 2px : 0px;
-                border-color: Palette.accent-background;
-                background: i == root.selected ? Palette.selection-background : transparent;
-                accessible-role: list-item;
-                accessible-label: row.title;
-                accessible-description: row.pending ? row.details + "\n" + @tr("Checking the certificate status…") : row.note.is-empty ? row.details : row.details + "\n" + row.note;
-                accessible-item-selectable: true;
-                accessible-item-selected: i == root.selected;
-                accessible-item-index: i;
-                accessible-item-count: root.keys.length;
-                accessible-action-default => {
-                    root.selected = i;
-                }
-                // The keyboard reaches the row (Tab) and selects it (Enter or Space); only the
-                // button signs.
-                row-focus := FocusScope {
-                    key-pressed(event) => {
-                        if event.text == Key.Return || event.text == " " {
-                            root.selected = i;
-                            return accept;
-                        }
-                        reject
-                    }
-                }
-
-                TouchArea {
-                    clicked => {
-                        root.selected = i;
-                    }
-                    // A double-click selects, like a click: only the button agrees.
-                    double-clicked => {
-                        root.selected = i;
-                    }
-                }
-
-                VerticalLayout {
-                    padding: 8px;
-                    spacing: 2px;
-                    Text {
-                        text: row.title;
-                        font-weight: 700;
-                        color: !row.enabled && !row.pending ? Tone.quiet() : i == root.selected ? Palette.selection-foreground : Palette.foreground;
+                    RequestBanner {
+                        requester-text: @tr("Request from: {}", root.origin);
+                        action-label: root.key-info ? @tr("Action: key information")
+                            : root.authenticate ? @tr("Action: authentication")
+                            : @tr("Action: signing");
+                        action-tone: root.action-tone;
+                        compact: true;
                     }
 
-                    Text {
-                        text: row.details;
-                        wrap: word-wrap;
-                        color: !row.enabled && !row.pending ? Tone.quiet() : i == root.selected ? Palette.selection-foreground : Palette.foreground;
-                    }
+                    if !root.detail.is-empty: Rectangle {
+                        background: Theme.card-subtle();
+                        border-width: 1px;
+                        border-color: Theme.border();
+                        border-radius: Metrics.radius-sm;
 
-                    if row.pending: HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-                        // On the selected row the spinner sits on the window colour, so it
-                        // stands out from the selection background.
-                        Rectangle {
-                            width: 18px;
-                            height: 18px;
-                            border-radius: 9px;
-                            background: i == root.selected ? Palette.background : transparent;
-                            Spinner {
-                                indeterminate: true;
-                                width: 14px;
-                                height: 14px;
+                        VerticalLayout {
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            padding-left: 10px;
+                            padding-right: 10px;
+
+                            NameText {
+                                text: root.detail;
+                                font-size: Type.caption;
+                                color: Theme.text-secondary();
                             }
                         }
+                    }
+                }
 
-                        Text {
-                            text: @tr("Checking the certificate status…");
-                            vertical-alignment: center;
-                            font-italic: true;
-                            color: i == root.selected ? Palette.selection-foreground : Tone.quiet();
+                HorizontalLayout {
+                    spacing: Metrics.space-sm;
+
+                    Text {
+                        text: root.has-usable ? @tr("Choose a key") : @tr("No suitable key found");
+                        font-size: Type.section;
+                        font-weight: 700;
+                        color: root.has-usable ? Theme.text-primary() : Theme.danger-fg();
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    if root.keys.length > 0: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            border-radius: Metrics.radius-pill;
+                            border-width: 1px;
+                            border-color: Theme.tone-border(root.has-usable ? 0 : 5);
+                            background: Theme.tone-bg(root.has-usable ? 0 : 5);
+                            accessible-role: none;
+
+                            HorizontalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                alignment: center;
+
+                                Text {
+                                    text: "" + root.keys.length;
+                                    font-size: Type.caption;
+                                    font-weight: 600;
+                                    color: Theme.tone-fg(root.has-usable ? 0 : 5);
+                                    vertical-alignment: center;
+                                    accessible-role: none;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Every row exists, so that Tab reaches each of them and scrolls it into view.
+                ScrollView {
+                    vertical-stretch: 1;
+                    min-height: 100px;
+                    content-width: self.visible-width;
+                    content-height: max(key-list.preferred-height, self.visible-height);
+
+                    key-list := VerticalLayout {
+                        padding: 2px;
+                        spacing: Metrics.space-sm;
+                        alignment: start;
+
+                        for row[i] in root.keys: Rectangle {
+                            forward-focus: row-focus;
+                            min-width: 0px;
+                            border-radius: Metrics.radius-md;
+                            border-width: row-focus.has-focus || i == root.selected ? 2px : 1px;
+                            border-color: row-focus.has-focus ? Theme.focus-ring()
+                                : i == root.selected ? Theme.accent-border()
+                                : row-touch.has-hover ? Theme.border-strong()
+                                : Theme.border();
+                            background: i == root.selected ? Theme.accent-soft()
+                                : row-touch.has-hover ? Theme.card-hover()
+                                : (!row.enabled && !row.pending) ? Theme.card-subtle()
+                                : Theme.card();
+
+                            // The keyboard reaches the row (Tab) and selects it (Enter or Space); only the
+                            // button signs.
+                            row-focus := FocusScope {
+                                accessible-role: list-item;
+                                accessible-label: row.title;
+                                accessible-description: row.pending ? row.details + "\n" + @tr("Checking the certificate status…") : row.note.is-empty ? row.details : row.details + "\n" + row.note;
+                                accessible-item-selectable: true;
+                                accessible-item-selected: i == root.selected;
+                                accessible-item-index: i;
+                                accessible-item-count: root.keys.length;
+                                accessible-action-default => {
+                                    root.selected = i;
+                                }
+                                key-pressed(event) => {
+                                    if event.text == Key.Return || event.text == " " {
+                                        root.selected = i;
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                            }
+
+                            row-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    row-focus.focus();
+                                    root.selected = i;
+                                }
+                                // A double-click selects, like a click: only the button agrees.
+                                double-clicked => {
+                                    row-focus.focus();
+                                    root.selected = i;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                min-width: 0px;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                spacing: 10px;
+
+                                // Leading radio circle (non-color selection cue).
+                                VerticalLayout {
+                                    alignment: start;
+                                    padding-top: 2px;
+
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 16px;
+                                        border-radius: 8px;
+                                        border-width: i == root.selected ? 2px : 1.5px;
+                                        border-color: i == root.selected ? Theme.accent-border()
+                                            : (!row.enabled && !row.pending) ? Theme.border()
+                                            : Theme.border-strong();
+                                        background: (!row.enabled && !row.pending) ? transparent : Theme.card();
+
+                                        if i == root.selected: Rectangle {
+                                            x: 4px;
+                                            y: 4px;
+                                            width: 8px;
+                                            height: 8px;
+                                            border-radius: 4px;
+                                            background: Theme.accent-border();
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    spacing: 4px;
+
+                                    HorizontalLayout {
+                                        min-width: 0px;
+                                        spacing: Metrics.space-sm;
+
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            min-width: 0px;
+                                            text: row.title;
+                                            font-size: Type.section;
+                                            font-weight: 700;
+                                            wrap: word-wrap;
+                                            vertical-alignment: center;
+                                            color: !row.enabled && !row.pending ? Theme.text-muted()
+                                                : i == root.selected ? Theme.accent-text()
+                                                : Theme.text-primary();
+                                        }
+
+                                        if row.enabled: VerticalLayout {
+                                            alignment: start;
+                                            Rectangle {
+                                                width: 24px;
+                                                height: 20px;
+                                                border-radius: Metrics.radius-pill;
+                                                border-width: 1px;
+                                                border-color: Theme.success-border();
+                                                background: Theme.success-bg();
+                                                accessible-role: none;
+
+                                                CheckIcon {
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                    width: 12px;
+                                                    height: 12px;
+                                                    stroke-color: Theme.success-fg();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: row.details;
+                                        font-size: Type.caption;
+                                        wrap: word-wrap;
+                                        color: !row.enabled && !row.pending ? Theme.text-muted() : Theme.text-secondary();
+                                    }
+
+                                    if row.pending: HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Spinner {
+                                                indeterminate: true;
+                                                width: 14px;
+                                                height: 14px;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: @tr("Checking the certificate status…");
+                                            font-size: Type.caption;
+                                            vertical-alignment: center;
+                                            font-italic: true;
+                                            wrap: word-wrap;
+                                            color: Theme.text-secondary();
+                                        }
+                                    }
+
+                                    if !row.revoked.is-empty: HorizontalLayout {
+                                        alignment: start;
+                                        Badge {
+                                            text: row.revoked;
+                                            tone: 5;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.selected >= 0 && !root.keys[root.selected].enabled && !root.keys[root.selected].note.is-empty: StatusArea {
+                    message: root.keys[root.selected].note;
+                    error: true;
+                }
+
+                if !root.error.is-empty: StatusArea {
+                    message: root.error;
+                    error: true;
+                }
+            }
+
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: root.key-info ? @tr("Send") : @tr("Sign");
+                        primary: true;
+                        enabled: root.can-sign;
+                        clicked => {
+                            root.sign();
                         }
                     }
 
-                    if !row.revoked.is-empty: Text {
-                        text: row.revoked;
-                        font-weight: 700;
-                        color: Tone.error();
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.cancel();
+                        }
                     }
                 }
             }
-          }
         }
-
-        if root.selected >= 0 && !root.keys[root.selected].enabled && !root.keys[root.selected].note.is-empty: StatusArea {
-            message: root.keys[root.selected].note;
-            error: true;
-        }
-
-        if !root.error.is-empty: StatusArea {
-            message: root.error;
-            error: true;
-        }
-
-        actions := ActionBar {
-            Button {
-                text: root.key-info ? @tr("Send") : @tr("Sign");
-                primary: true;
-                enabled: root.can-sign;
-                clicked => {
-                    root.sign();
-                }
-            }
-
-            Button {
-                text: @tr("Cancel");
-                clicked => {
-                    root.cancel();
-                }
-            }
-        }
-    }
     }
 }

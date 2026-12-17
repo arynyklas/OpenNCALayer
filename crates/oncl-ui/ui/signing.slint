@@ -3,9 +3,9 @@
 // result. The caller and the action stay on screen in every step. All texts that depend on
 // the state are composed in Rust.
 
-import { Button, CheckBox, ComboBox, LineEdit, Palette, ScrollView, StandardListView, TextEdit } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, StandardListView } from "std-widgets.slint";
 import { ReportRow, ReportView } from "report.slint";
-import { ErrorText, FieldLabel, Heading } from "common.slint";
+import { BusyRow, ErrorText, FieldLabel, Heading, Metrics, StepBar, SurfaceCard, Theme, Type } from "common.slint";
 
 export global SigningState {
     // 0: documents and key store, 1: password and certificate, 2: confirmation, 3: running,
@@ -89,19 +89,54 @@ export global SigningState {
 }
 
 export component SigningPage inherits VerticalLayout {
-    spacing: 8px;
-    Heading {
-        text: SigningState.step-title;
+    spacing: Metrics.space-sm;
+
+    VerticalLayout {
+        spacing: Metrics.space-xs;
+
+        Heading {
+            text: SigningState.step-title;
+        }
+
+        StepBar {
+            labels: [@tr("Documents"), @tr("Certificate"), @tr("Confirmation"), @tr("Result")];
+            current: SigningState.step <= 0 ? 0
+                : SigningState.step == 1 ? 1
+                : SigningState.step <= 3 ? 2
+                : 3;
+        }
     }
 
+    // Persistent trust strip: who is asking and what action is being performed.
     Rectangle {
+        min-width: 0px;
+        background: Theme.card-subtle();
         border-width: 1px;
-        border-color: Palette.border;
-        border-radius: 4px;
+        border-color: Theme.border();
+        border-radius: Metrics.radius-sm;
+        clip: true;
+
+        Rectangle {
+            x: 2px;
+            y: 4px;
+            width: 3px;
+            height: max(0px, parent.height - 8px);
+            border-radius: 1.5px;
+            background: Theme.sign-bar();
+        }
+
         VerticalLayout {
-            padding: 8px;
+            min-width: 0px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            padding-left: 13px;
+            padding-right: 10px;
+
             Text {
                 text: SigningState.trust-line;
+                font-size: Type.label;
+                font-weight: 600;
+                color: Theme.text-primary();
                 wrap: word-wrap;
                 accessible-role: text;
             }
@@ -109,165 +144,143 @@ export component SigningPage inherits VerticalLayout {
     }
 
     if SigningState.step == 0: VerticalLayout {
-        spacing: 8px;
-        FieldLabel {
-            text: @tr("Documents to sign");
-        }
+        spacing: Metrics.space-sm;
 
-        HorizontalLayout {
-            spacing: 8px;
-            LineEdit {
-                horizontal-stretch: 1;
-                enabled: !SigningState.busy;
-                text <=> SigningState.doc-path;
-                placeholder-text: @tr("Path to the file");
+        // Card 1: Documents to sign
+        SurfaceCard {
+            title: @tr("Documents to sign");
+            inner-pad: 10px;
+            inner-spacing: 6px;
+
+            HorizontalLayout {
+                spacing: Metrics.space-sm;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    enabled: !SigningState.busy;
+                    text <=> SigningState.doc-path;
+                    placeholder-text: @tr("Path to the file");
+                    accessible-label: @tr("Documents to sign");
+                    accepted => {
+                        SigningState.add-doc();
+                    }
+                }
+
+                Button {
+                    text: @tr("Browse…");
+                    clicked => {
+                        SigningState.browse-doc();
+                    }
+                }
+
+                Button {
+                    text: @tr("Add");
+                    clicked => {
+                        SigningState.add-doc();
+                    }
+                }
+            }
+
+            if SigningState.recent.length > 0: HorizontalLayout {
+                spacing: Metrics.space-sm;
+                Text {
+                    text: @tr("Recent");
+                    font-size: Type.label;
+                    color: Theme.text-secondary();
+                    vertical-alignment: center;
+                }
+
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: SigningState.recent;
+                    current-index <=> SigningState.recent-index;
+                    accessible-label: @tr("Recent");
+                    selected => {
+                        SigningState.pick-recent();
+                    }
+                }
+
+                Button {
+                    text: @tr("Forget recent and favourites");
+                    clicked => {
+                        SigningState.clear-remembered();
+                    }
+                }
+            }
+
+            StandardListView {
+                height: 72px;
+                model: SigningState.docs;
                 accessible-label: @tr("Documents to sign");
-                accepted => {
-                    SigningState.add-doc();
-                }
             }
 
-            Button {
-                text: @tr("Browse…");
-                clicked => {
-                    SigningState.browse-doc();
-                }
-            }
-
-            Button {
-                text: @tr("Add");
-                clicked => {
-                    SigningState.add-doc();
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Clear documents");
+                    clicked => {
+                        SigningState.clear-docs();
+                    }
                 }
             }
         }
 
-        if SigningState.recent.length > 0: HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: @tr("Recent");
-                vertical-alignment: center;
-            }
+        // Card 2: Format, profile, destination & rarely needed options
+        SurfaceCard {
+            title: @tr("Format of the signature");
+            inner-pad: 10px;
+            inner-spacing: 6px;
 
-            ComboBox {
-                horizontal-stretch: 1;
-                model: SigningState.recent;
-                current-index <=> SigningState.recent-index;
-                accessible-label: @tr("Recent");
-                selected => {
-                    SigningState.pick-recent();
+            HorizontalLayout {
+                spacing: Metrics.space-sm;
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: [@tr("CMS / CAdES (signature file)"), @tr("XML (XMLDSig / XAdES)"), @tr("SOAP message (WS-Security)"), @tr("PDF (PAdES)"), @tr("JWS (JSON Web Signature)"), @tr("JWT (signed token)")];
+                    current-index <=> SigningState.format-index;
+                    accessible-label: @tr("Format of the signature");
+                }
+
+                if SigningState.format-index == 0 || SigningState.format-index == 1 || SigningState.format-index == 3: ComboBox {
+                    model: [@tr("Plain, no level"), @tr("B: basic"), @tr("T: with a time stamp"), @tr("LT: with validation data"), @tr("LTA: for long-term archival")];
+                    current-index <=> SigningState.level-index;
+                    accessible-label: @tr("Level of the signature");
                 }
             }
 
-            Button {
-                text: @tr("Forget recent and favourites");
-                clicked => {
-                    SigningState.clear-remembered();
-                }
-            }
-        }
-        StandardListView {
-            height: 90px;
-            model: SigningState.docs;
-            accessible-label: @tr("Documents to sign");
-        }
-
-        FieldLabel {
-            text: @tr("Format of the signature");
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            ComboBox {
-                horizontal-stretch: 1;
-                model: [@tr("CMS / CAdES (signature file)"), @tr("XML (XMLDSig / XAdES)"), @tr("SOAP message (WS-Security)"), @tr("PDF (PAdES)"), @tr("JWS (JSON Web Signature)"), @tr("JWT (signed token)")];
-                current-index <=> SigningState.format-index;
-                accessible-label: @tr("Format of the signature");
+            Rectangle {
+                height: 1px;
+                background: Theme.border();
             }
 
-            if SigningState.format-index == 0 || SigningState.format-index == 1 || SigningState.format-index == 3: ComboBox {
-                model: [@tr("Plain, no level"), @tr("B: basic"), @tr("T: with a time stamp"), @tr("LT: with validation data"), @tr("LTA: for long-term archival")];
-                current-index <=> SigningState.level-index;
-                accessible-label: @tr("Level of the signature");
-            }
-        }
-
-        FieldLabel {
-            text: @tr("Where the results are written");
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            ComboBox {
-                model: [@tr("Next to each document"), @tr("In one folder")];
-                current-index <=> SigningState.destination-index;
-                accessible-label: @tr("Where the results are written");
+            FieldLabel {
+                text: @tr("Where the results are written");
             }
 
-            if SigningState.destination-index == 1: LineEdit {
-                horizontal-stretch: 1;
-                text <=> SigningState.destination-path;
-                placeholder-text: @tr("Path to the folder");
-                accessible-label: @tr("Folder for the results");
-            }
-            if SigningState.destination-index == 1: Button {
-                text: @tr("Browse…");
-                clicked => {
-                    SigningState.browse-folder();
-                }
-            }
-        }
-
-        CheckBox {
-            text: @tr("Show the options that are rarely needed");
-            checked <=> SigningState.show-advanced;
-            accessible-label: @tr("Show the options that are rarely needed");
-        }
-
-        if SigningState.show-advanced: VerticalLayout {
-            spacing: 6px;
-            if SigningState.format-index == 0: CheckBox {
-                text: @tr("Put the content inside the signature (attached)");
-                checked <=> SigningState.attached;
-                accessible-label: @tr("Put the content inside the signature (attached)");
-            }
-            if SigningState.format-index == 1 || SigningState.format-index == 2: CheckBox {
-                text: @tr("Add a signature to a document that is already signed");
-                checked <=> SigningState.add-signature;
-                accessible-label: @tr("Add a signature to a document that is already signed");
-            }
-            if SigningState.format-index == 1: VerticalLayout {
-                spacing: 4px;
-                FieldLabel {
-                    text: @tr("Element to sign (XML ID)");
+            HorizontalLayout {
+                spacing: Metrics.space-sm;
+                ComboBox {
+                    model: [@tr("Next to each document"), @tr("In one folder")];
+                    current-index <=> SigningState.destination-index;
+                    accessible-label: @tr("Where the results are written");
                 }
 
-                LineEdit {
-                    text <=> SigningState.xml-target;
-                    accessible-label: @tr("Element to sign (XML ID)");
+                if SigningState.destination-index == 1: LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> SigningState.destination-path;
+                    placeholder-text: @tr("Path to the folder");
+                    accessible-label: @tr("Folder for the results");
                 }
-
-                FieldLabel {
-                    text: @tr("Element that gets the signature (XML ID)");
-                }
-
-                LineEdit {
-                    text <=> SigningState.xml-parent;
-                    accessible-label: @tr("Element that gets the signature (XML ID)");
-                }
-
-                FieldLabel {
-                    text: @tr("Identity of the signature (XML ID)");
-                }
-
-                LineEdit {
-                    text <=> SigningState.signature-id;
-                    accessible-label: @tr("Identity of the signature (XML ID)");
+                if SigningState.destination-index == 1: Button {
+                    text: @tr("Browse…");
+                    clicked => {
+                        SigningState.browse-folder();
+                    }
                 }
             }
-        }
+
             if (SigningState.format-index == 0 || SigningState.format-index == 3) && SigningState.level-index >= 3: VerticalLayout {
-                spacing: 4px;
+                spacing: Metrics.space-xs;
+                padding-top: Metrics.space-xs;
+
                 FieldLabel {
                     text: @tr("Evidence: certificates of the chain (files, separated by ;)");
                 }
@@ -296,115 +309,171 @@ export component SigningPage inherits VerticalLayout {
                 }
             }
 
-        FieldLabel {
-            text: @tr("Key store (PKCS#12, JKS)");
+            CheckBox {
+                text: @tr("Show the options that are rarely needed");
+                checked <=> SigningState.show-advanced;
+                accessible-label: @tr("Show the options that are rarely needed");
+            }
+
+            if SigningState.show-advanced: VerticalLayout {
+                spacing: 6px;
+                padding-left: Metrics.space-md;
+
+                if SigningState.format-index == 0: CheckBox {
+                    text: @tr("Put the content inside the signature (attached)");
+                    checked <=> SigningState.attached;
+                    accessible-label: @tr("Put the content inside the signature (attached)");
+                }
+                if SigningState.format-index == 1 || SigningState.format-index == 2: CheckBox {
+                    text: @tr("Add a signature to a document that is already signed");
+                    checked <=> SigningState.add-signature;
+                    accessible-label: @tr("Add a signature to a document that is already signed");
+                }
+                if SigningState.format-index == 1: VerticalLayout {
+                    spacing: Metrics.space-xs;
+                    FieldLabel {
+                        text: @tr("Element to sign (XML ID)");
+                    }
+
+                    LineEdit {
+                        text <=> SigningState.xml-target;
+                        accessible-label: @tr("Element to sign (XML ID)");
+                    }
+
+                    FieldLabel {
+                        text: @tr("Element that gets the signature (XML ID)");
+                    }
+
+                    LineEdit {
+                        text <=> SigningState.xml-parent;
+                        accessible-label: @tr("Element that gets the signature (XML ID)");
+                    }
+
+                    FieldLabel {
+                        text: @tr("Identity of the signature (XML ID)");
+                    }
+
+                    LineEdit {
+                        text <=> SigningState.signature-id;
+                        accessible-label: @tr("Identity of the signature (XML ID)");
+                    }
+                }
+            }
         }
 
-        HorizontalLayout {
-            spacing: 8px;
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> SigningState.store-path;
-                placeholder-text: @tr("Path to the file");
-                accessible-label: @tr("Key store (PKCS#12, JKS)");
-                accepted => {
-                    SigningState.to-unlock();
+        // Card 3: Key store & continue
+        SurfaceCard {
+            title: @tr("Key store (PKCS#12, JKS)");
+            inner-pad: 10px;
+            inner-spacing: 6px;
+
+            HorizontalLayout {
+                spacing: Metrics.space-sm;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> SigningState.store-path;
+                    placeholder-text: @tr("Path to the file");
+                    accessible-label: @tr("Key store (PKCS#12, JKS)");
+                    accepted => {
+                        SigningState.to-unlock();
+                    }
+                }
+
+                Button {
+                    text: @tr("Browse…");
+                    clicked => {
+                        SigningState.browse-store();
+                    }
                 }
             }
 
-            Button {
-                text: @tr("Browse…");
-                clicked => {
-                    SigningState.browse-store();
+            if SigningState.recent-stores.length > 0: HorizontalLayout {
+                spacing: Metrics.space-sm;
+                Text {
+                    text: @tr("Recent key stores");
+                    font-size: Type.label;
+                    color: Theme.text-secondary();
+                    vertical-alignment: center;
                 }
-            }
-        }
 
-        if SigningState.recent-stores.length > 0: HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: @tr("Recent key stores");
-                vertical-alignment: center;
-            }
-
-            ComboBox {
-                horizontal-stretch: 1;
-                model: SigningState.recent-stores;
-                current-index <=> SigningState.recent-store-index;
-                accessible-label: @tr("Recent key stores");
-                selected => {
-                    SigningState.pick-recent-store();
-                }
-            }
-        }
-        if SigningState.error != "": ErrorText {
-            text: SigningState.error;
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            Button {
-                text: @tr("Continue");
-                primary: true;
-                clicked => {
-                    SigningState.to-unlock();
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: SigningState.recent-stores;
+                    current-index <=> SigningState.recent-store-index;
+                    accessible-label: @tr("Recent key stores");
+                    selected => {
+                        SigningState.pick-recent-store();
+                    }
                 }
             }
 
-            Button {
-                text: @tr("Clear documents");
-                clicked => {
-                    SigningState.clear-docs();
+            if SigningState.error != "": ErrorText {
+                text: SigningState.error;
+            }
+
+            HorizontalLayout {
+                spacing: Metrics.space-sm;
+                alignment: start;
+                Button {
+                    text: @tr("Continue");
+                    primary: true;
+                    clicked => {
+                        SigningState.to-unlock();
+                    }
                 }
             }
         }
     }
+
     if SigningState.step == 1: VerticalLayout {
-        spacing: 8px;
-        FieldLabel {
-            text: @tr("Password of the key store");
-        }
+        spacing: Metrics.space-md;
 
-        LineEdit {
-            enabled: !SigningState.busy;
-            input-type: password;
-            text <=> SigningState.password;
-            accessible-label: @tr("Password of the key store");
-            // Enter opens the key store and shows its certificates; it agrees to nothing.
-            accepted => {
-                SigningState.unlock();
-            }
-        }
+        SurfaceCard {
+            title: @tr("Password of the key store");
+            inner-pad: Metrics.space-md;
+            inner-spacing: Metrics.space-sm;
 
-        if SigningState.error != "": ErrorText {
-            text: SigningState.error;
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            Button {
-                text: @tr("Open key store");
-                primary: SigningState.certs.length == 0;
+            LineEdit {
                 enabled: !SigningState.busy;
-                clicked => {
+                input-type: password;
+                text <=> SigningState.password;
+                accessible-label: @tr("Password of the key store");
+                // Enter opens the key store and shows its certificates; it agrees to nothing.
+                accepted => {
                     SigningState.unlock();
                 }
             }
 
-            Button {
-                text: @tr("Back");
-                enabled: !SigningState.busy;
-                clicked => {
-                    SigningState.back();
+            if SigningState.error != "": ErrorText {
+                text: SigningState.error;
+            }
+
+            HorizontalLayout {
+                spacing: Metrics.space-sm;
+                alignment: start;
+                Button {
+                    text: @tr("Open key store");
+                    primary: SigningState.certs.length == 0;
+                    enabled: !SigningState.busy;
+                    clicked => {
+                        SigningState.unlock();
+                    }
+                }
+
+                Button {
+                    text: @tr("Back");
+                    enabled: !SigningState.busy;
+                    clicked => {
+                        SigningState.back();
+                    }
                 }
             }
         }
 
-        if SigningState.certs.length > 0: VerticalLayout {
-            spacing: 8px;
-            FieldLabel {
-                text: @tr("Choose the certificate");
-            }
+        if SigningState.certs.length > 0: SurfaceCard {
+            title: @tr("Choose the certificate");
+            inner-pad: Metrics.space-md;
+            inner-spacing: Metrics.space-sm;
 
             FocusScope {
                 // The list is the stop of the Tab ring (it has its own name); this scope only
@@ -431,10 +500,11 @@ export component SigningPage inherits VerticalLayout {
             }
 
             HorizontalLayout {
-                spacing: 8px;
+                spacing: Metrics.space-sm;
                 alignment: start;
                 Button {
                     text: @tr("Show the confirmation");
+                    primary: true;
                     enabled: SigningState.cert-index >= 0;
                     clicked => {
                         SigningState.cert-chosen(SigningState.cert-index);
@@ -451,47 +521,61 @@ export component SigningPage inherits VerticalLayout {
             }
         }
     }
+
     if SigningState.step == 2: VerticalLayout {
-        spacing: 8px;
-        FieldLabel {
-            text: @tr("Certificate");
+        spacing: Metrics.space-md;
+
+        SurfaceCard {
+            title: @tr("Certificate");
+            accent-tone: 1;
+            inner-pad: Metrics.space-md;
+            inner-spacing: Metrics.space-xs;
+
+            Text {
+                text: SigningState.cert-line;
+                font-size: Type.body;
+                font-weight: 600;
+                color: Theme.text-primary();
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: SigningState.outputs;
+                font-size: Type.label;
+                color: Theme.text-secondary();
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: SigningState.profile-line;
+                font-size: Type.label;
+                color: Theme.text-secondary();
+                wrap: word-wrap;
+            }
         }
 
-        Text {
-            text: SigningState.cert-line;
-            wrap: word-wrap;
-        }
+        SurfaceCard {
+            title: @tr("Documents (names are as given, not checked)");
+            inner-pad: Metrics.space-md;
+            inner-spacing: Metrics.space-sm;
 
-        Text {
-            text: SigningState.outputs;
-            wrap: word-wrap;
-        }
-
-        Text {
-            text: SigningState.profile-line;
-            wrap: word-wrap;
-        }
-
-        FieldLabel {
-            text: @tr("Documents (names are as given, not checked)");
-        }
-
-        StandardListView {
-            height: 110px;
-            model: SigningState.frozen;
-            accessible-label: @tr("Documents (names are as given, not checked)");
+            StandardListView {
+                height: 110px;
+                model: SigningState.frozen;
+                accessible-label: @tr("Documents (names are as given, not checked)");
+            }
         }
 
         if SigningState.error != "": ErrorText {
             text: SigningState.error;
         }
+
         HorizontalLayout {
-            spacing: 8px;
+            spacing: Metrics.space-sm;
             alignment: start;
             // The one button that agrees; it names the action. Enter does not press it.
             Button {
                 text: SigningState.confirm-label;
-                primary: true;
                 enabled: SigningState.confirm-enabled;
                 clicked => {
                     SigningState.confirm();
@@ -507,17 +591,20 @@ export component SigningPage inherits VerticalLayout {
 
             Button {
                 text: @tr("Cancel");
+                primary: true;
                 clicked => {
                     SigningState.cancel();
                 }
             }
         }
     }
-    if SigningState.step == 3: VerticalLayout {
-        spacing: 8px;
-        Text {
-            text: SigningState.result;
-            wrap: word-wrap;
+
+    if SigningState.step == 3: SurfaceCard {
+        inner-pad: Metrics.space-md;
+        inner-spacing: Metrics.space-md;
+
+        BusyRow {
+            label: SigningState.result != "" ? SigningState.result : @tr("Please wait…");
         }
 
         HorizontalLayout {
@@ -530,14 +617,22 @@ export component SigningPage inherits VerticalLayout {
             }
         }
     }
+
     if SigningState.step == 4: VerticalLayout {
-        spacing: 8px;
-        if SigningState.result != "": Text {
-            text: SigningState.result;
-            wrap: word-wrap;
-            accessible-role: text;
-            accessible-label: SigningState.result;
+        spacing: Metrics.space-md;
+
+        if SigningState.result != "": SurfaceCard {
+            inner-pad: Metrics.space-md;
+            Text {
+                text: SigningState.result;
+                font-size: Type.body;
+                color: Theme.text-primary();
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-label: SigningState.result;
+            }
         }
+
         ReportView {
             headline: SigningState.report-headline;
             tone: SigningState.report-tone;

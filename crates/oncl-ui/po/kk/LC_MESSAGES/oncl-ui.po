@@ -595,3 +595,36 @@ msgstr "Терезелер мен мәтін өлшемі"
 
 msgid "Text of the window"
 msgstr "Терезе мәтіні"
+
+msgid "Navigation"
+msgstr "Бөлімдер"
+
+msgid "Result"
+msgstr "Нәтиже"
+
+msgid "Sign documents with a key store in CMS, XML, PDF, JWS or JWT."
+msgstr "Құжаттарға кілттер қоймасымен CMS, XML, PDF, JWS немесе JWT пішімінде қол қою."
+
+msgid "Check signatures and see what was proven or could not be checked."
+msgstr "Қолтаңбаларды тексеріп, не дәлелденгенін және не тексерілмегенін көру."
+
+msgid "Add time stamps and validation evidence to CAdES, XAdES and PAdES."
+msgstr "CAdES, XAdES және PAdES қолтаңбаларына уақыт белгісі мен тексеру деректерін қосу."
+
+msgid "View public details of certificates, signatures, key stores and tokens."
+msgstr "Сертификаттар, қолтаңбалар, кілт қоймалары және токендер туралы ашық мәліметтерді көру."
+
+msgid "About the tools"
+msgstr "Бөлімдер туралы"
+
+msgid "Parameters"
+msgstr "Параметрлер"
+
+msgid "Confirmation"
+msgstr "Растау"
+
+msgid "Extend signatures"
+msgstr "Қолтаңбаларды ұзарту"
+
+msgid "Inspect details"
+msgstr "Мәліметтерді ашу"

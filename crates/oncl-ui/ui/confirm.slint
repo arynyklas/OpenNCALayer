@@ -1,7 +1,17 @@
 // A plugin's yes/no question: who asks and the question (plain text, not markup).
 
 import { Button } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, Metrics, NameText, Subheading } from "common.slint";
+import {
+    ActionBar,
+    DialogScroll,
+    EscapeScope,
+    FooterBar,
+    Metrics,
+    RequestBanner,
+    Subheading,
+    SurfaceCard,
+    Theme,
+} from "common.slint";
 
 export component ConfirmDialog inherits Window {
     title: "OpenNCALayer";
@@ -9,6 +19,7 @@ export component ConfirmDialog inherits Window {
     min-width: Metrics.dialog-min-width;
     min-height: Metrics.min-height;
     max-width: 640px;
+    background: Theme.canvas();
     forward-focus: no-button;
 
     // The requesting page's origin.
@@ -31,37 +42,43 @@ export component ConfirmDialog inherits Window {
         escape => {
             root.cancel();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            spacing: 0px;
+
             body := DialogScroll {
-                NameText {
-                    text: root.requester;
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                RequestBanner {
+                    requester-text: root.requester;
+                    plugin-text: root.source == "" ? "" : @tr("Plugin: {}", root.source);
+                    action-tone: 4;
                 }
 
-                NameText {
-                    text: @tr("Plugin: {}", root.source);
-                }
-
-                Subheading {
-                    text: root.text;
+                SurfaceCard {
+                    Subheading {
+                        text: root.text;
+                    }
                 }
             }
 
-            actions := ActionBar {
-                Button {
-                    text: @tr("Yes");
-                    clicked => {
-                        root.answer(true);
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: @tr("Yes");
+                        clicked => {
+                            root.answer(true);
+                        }
                     }
-                }
 
-                // The default: a question answered by Enter alone is not a yes.
-                no-button := Button {
-                    text: @tr("No");
-                    primary: true;
-                    clicked => {
-                        root.answer(false);
+                    // The default: a question answered by Enter alone is not a yes.
+                    no-button := Button {
+                        text: @tr("No");
+                        primary: true;
+                        clicked => {
+                            root.answer(false);
+                        }
                     }
                 }
             }

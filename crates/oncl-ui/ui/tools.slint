@@ -4,9 +4,9 @@
 // needed options stay folded until asked for. The report of a run is the shared `ReportView`.
 // All texts that depend on the state are composed in Rust.
 
-import { Button, CheckBox, ComboBox, LineEdit, Palette, StandardListView } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, StandardListView } from "std-widgets.slint";
 import { ReportRow, ReportView } from "report.slint";
-import { ErrorText, FieldLabel, Heading } from "common.slint";
+import { ErrorText, FieldLabel, Heading, Hint, Metrics, SurfaceCard } from "common.slint";
 
 export global ToolState {
     in property <string> title;
@@ -67,220 +67,238 @@ export component ToolPage inherits VerticalLayout {
     // Set by the window: an operation runs, and the error of the page's last action.
     in property <bool> busy;
     in property <string> error;
-    spacing: 8px;
-    Heading {
-        text: ToolState.title;
+    spacing: Metrics.space-md;
+
+    VerticalLayout {
+        spacing: Metrics.space-xs;
+        Heading {
+            text: ToolState.title;
+        }
+
+        if ToolState.hint != "": Hint {
+            text: ToolState.hint;
+        }
     }
 
-    Text {
-        text: ToolState.hint;
-        wrap: word-wrap;
-    }
+    // Configuration & input documents card.
+    SurfaceCard {
+        inner-pad: Metrics.space-md;
+        inner-spacing: Metrics.space-sm;
 
-    if ToolState.formats.length > 0: FieldLabel {
-        text: ToolState.format-label;
-    }
-    if ToolState.formats.length > 0: HorizontalLayout {
-        spacing: 8px;
-        ComboBox {
-            horizontal-stretch: 1;
-            enabled: !root.busy;
-            model: ToolState.formats;
-            current-index <=> ToolState.format-index;
-            accessible-label: ToolState.format-label;
-            selected => {
-                ToolState.changed();
+        if ToolState.formats.length > 0: FieldLabel {
+            text: ToolState.format-label;
+        }
+        if ToolState.formats.length > 0: HorizontalLayout {
+            spacing: Metrics.space-sm;
+            ComboBox {
+                horizontal-stretch: 1;
+                enabled: !root.busy;
+                model: ToolState.formats;
+                current-index <=> ToolState.format-index;
+                accessible-label: ToolState.format-label;
+                selected => {
+                    ToolState.changed();
+                }
             }
-        }
 
-        if ToolState.show-level: ComboBox {
-            enabled: !root.busy;
-            model: ToolState.levels;
-            current-index <=> ToolState.level-index;
-            accessible-label: ToolState.level-label;
-            selected => {
-                ToolState.changed();
+            if ToolState.show-level: ComboBox {
+                enabled: !root.busy;
+                model: ToolState.levels;
+                current-index <=> ToolState.level-index;
+                accessible-label: ToolState.level-label;
+                selected => {
+                    ToolState.changed();
+                }
             }
-        }
-    }
-
-    FieldLabel {
-        text: ToolState.first-label;
-    }
-
-    HorizontalLayout {
-        spacing: 8px;
-        LineEdit {
-            horizontal-stretch: 1;
-            enabled: !root.busy;
-            text <=> ToolState.doc-path;
-            placeholder-text: @tr("Path to the file");
-            accessible-label: ToolState.first-label;
-            accepted => {
-                ToolState.add-doc();
-            }
-        }
-
-        Button {
-            text: @tr("Browse…");
-            enabled: !root.busy;
-            clicked => {
-                ToolState.browse-doc();
-            }
-        }
-    }
-
-    if ToolState.show-second: FieldLabel {
-        text: ToolState.second-label;
-    }
-    if ToolState.show-second: HorizontalLayout {
-        spacing: 8px;
-        LineEdit {
-            horizontal-stretch: 1;
-            enabled: !root.busy;
-            text <=> ToolState.second-path;
-            placeholder-text: @tr("Path to the file");
-            accessible-label: ToolState.second-label;
-            accepted => {
-                ToolState.add-doc();
-            }
-        }
-
-        Button {
-            text: @tr("Browse…");
-            enabled: !root.busy;
-            clicked => {
-                ToolState.browse-second();
-            }
-        }
-    }
-
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Button {
-            text: @tr("Add");
-            enabled: !root.busy;
-            clicked => {
-                ToolState.add-doc();
-            }
-        }
-
-        Button {
-            text: @tr("Clear documents");
-            enabled: !root.busy;
-            clicked => {
-                ToolState.clear-docs();
-            }
-        }
-    }
-
-    StandardListView {
-        height: 90px;
-        model: ToolState.docs;
-        accessible-label: @tr("Documents");
-    }
-
-    if ToolState.show-destination: FieldLabel {
-        text: @tr("Where the results are written");
-    }
-    if ToolState.show-destination: HorizontalLayout {
-        spacing: 8px;
-        ComboBox {
-            enabled: !root.busy;
-            model: [@tr("Next to each document"), @tr("In one folder")];
-            current-index <=> ToolState.destination-index;
-            accessible-label: @tr("Where the results are written");
-        }
-
-        if ToolState.destination-index == 1: LineEdit {
-            horizontal-stretch: 1;
-            enabled: !root.busy;
-            text <=> ToolState.destination-path;
-            placeholder-text: @tr("Path to the folder");
-            accessible-label: @tr("Folder for the results");
-        }
-        if ToolState.destination-index == 1: Button {
-            text: @tr("Browse…");
-            enabled: !root.busy;
-            clicked => {
-                ToolState.browse-folder();
-            }
-        }
-    }
-
-    if ToolState.show-evidence: VerticalLayout {
-        spacing: 4px;
-        FieldLabel {
-            text: @tr("Evidence: certificates of the chain (files, separated by ;)");
-        }
-
-        LineEdit {
-            enabled: !root.busy;
-            text <=> ToolState.evidence-certificates;
-            accessible-label: @tr("Evidence: certificates of the chain (files, separated by ;)");
         }
 
         FieldLabel {
-            text: @tr("Evidence: OCSP responses (files, separated by ;)");
+            text: ToolState.first-label;
         }
 
-        LineEdit {
-            enabled: !root.busy;
-            text <=> ToolState.evidence-ocsp;
-            accessible-label: @tr("Evidence: OCSP responses (files, separated by ;)");
+        HorizontalLayout {
+            spacing: Metrics.space-sm;
+            LineEdit {
+                horizontal-stretch: 1;
+                enabled: !root.busy;
+                text <=> ToolState.doc-path;
+                placeholder-text: @tr("Path to the file");
+                accessible-label: ToolState.first-label;
+                accepted => {
+                    ToolState.add-doc();
+                }
+            }
+
+            Button {
+                text: @tr("Browse…");
+                enabled: !root.busy;
+                clicked => {
+                    ToolState.browse-doc();
+                }
+            }
         }
 
-        FieldLabel {
-            text: @tr("Evidence: CRLs (files, separated by ;)");
+        if ToolState.show-second: FieldLabel {
+            text: ToolState.second-label;
+        }
+        if ToolState.show-second: HorizontalLayout {
+            spacing: Metrics.space-sm;
+            LineEdit {
+                horizontal-stretch: 1;
+                enabled: !root.busy;
+                text <=> ToolState.second-path;
+                placeholder-text: @tr("Path to the file");
+                accessible-label: ToolState.second-label;
+                accepted => {
+                    ToolState.add-doc();
+                }
+            }
+
+            Button {
+                text: @tr("Browse…");
+                enabled: !root.busy;
+                clicked => {
+                    ToolState.browse-second();
+                }
+            }
         }
 
-        LineEdit {
-            enabled: !root.busy;
-            text <=> ToolState.evidence-crls;
-            accessible-label: @tr("Evidence: CRLs (files, separated by ;)");
+        HorizontalLayout {
+            spacing: Metrics.space-sm;
+            alignment: start;
+            Button {
+                text: @tr("Add");
+                enabled: !root.busy;
+                clicked => {
+                    ToolState.add-doc();
+                }
+            }
+
+            Button {
+                text: @tr("Clear documents");
+                enabled: !root.busy;
+                clicked => {
+                    ToolState.clear-docs();
+                }
+            }
+        }
+
+        StandardListView {
+            height: 96px;
+            model: ToolState.docs;
+            accessible-label: @tr("Documents");
         }
     }
-    if ToolState.has-advanced: CheckBox {
-        text: @tr("Show the options that are rarely needed");
-        checked <=> ToolState.show-advanced;
-        accessible-label: @tr("Show the options that are rarely needed");
-    }
-    if ToolState.has-advanced && ToolState.show-advanced: VerticalLayout {
-        spacing: 6px;
-        if ToolState.show-flag1: CheckBox {
-            enabled: !root.busy;
-            text: ToolState.flag1-label;
-            checked <=> ToolState.flag1;
-            accessible-label: ToolState.flag1-label;
+
+    // Output destination, validation evidence & rarely needed options card.
+    if ToolState.show-destination || ToolState.show-evidence || ToolState.has-advanced: SurfaceCard {
+        inner-pad: Metrics.space-md;
+        inner-spacing: Metrics.space-sm;
+
+        if ToolState.show-destination: FieldLabel {
+            text: @tr("Where the results are written");
         }
-        if ToolState.show-flag2: CheckBox {
-            enabled: !root.busy;
-            text: ToolState.flag2-label;
-            checked <=> ToolState.flag2;
-            accessible-label: ToolState.flag2-label;
+        if ToolState.show-destination: HorizontalLayout {
+            spacing: Metrics.space-sm;
+            ComboBox {
+                enabled: !root.busy;
+                model: [@tr("Next to each document"), @tr("In one folder")];
+                current-index <=> ToolState.destination-index;
+                accessible-label: @tr("Where the results are written");
+            }
+
+            if ToolState.destination-index == 1: LineEdit {
+                horizontal-stretch: 1;
+                enabled: !root.busy;
+                text <=> ToolState.destination-path;
+                placeholder-text: @tr("Path to the folder");
+                accessible-label: @tr("Folder for the results");
+            }
+            if ToolState.destination-index == 1: Button {
+                text: @tr("Browse…");
+                enabled: !root.busy;
+                clicked => {
+                    ToolState.browse-folder();
+                }
+            }
         }
-        if ToolState.show-opt1: FieldLabel {
-            text: ToolState.opt1-label;
+
+        if ToolState.show-evidence: VerticalLayout {
+            spacing: Metrics.space-xs;
+            FieldLabel {
+                text: @tr("Evidence: certificates of the chain (files, separated by ;)");
+            }
+
+            LineEdit {
+                enabled: !root.busy;
+                text <=> ToolState.evidence-certificates;
+                accessible-label: @tr("Evidence: certificates of the chain (files, separated by ;)");
+            }
+
+            FieldLabel {
+                text: @tr("Evidence: OCSP responses (files, separated by ;)");
+            }
+
+            LineEdit {
+                enabled: !root.busy;
+                text <=> ToolState.evidence-ocsp;
+                accessible-label: @tr("Evidence: OCSP responses (files, separated by ;)");
+            }
+
+            FieldLabel {
+                text: @tr("Evidence: CRLs (files, separated by ;)");
+            }
+
+            LineEdit {
+                enabled: !root.busy;
+                text <=> ToolState.evidence-crls;
+                accessible-label: @tr("Evidence: CRLs (files, separated by ;)");
+            }
         }
-        if ToolState.show-opt1: LineEdit {
-            enabled: !root.busy;
-            text <=> ToolState.opt1;
-            accessible-label: ToolState.opt1-label;
+
+        if ToolState.has-advanced: CheckBox {
+            text: @tr("Show the options that are rarely needed");
+            checked <=> ToolState.show-advanced;
+            accessible-label: @tr("Show the options that are rarely needed");
         }
-        if ToolState.show-opt2: FieldLabel {
-            text: ToolState.opt2-label;
-        }
-        if ToolState.show-opt2: LineEdit {
-            enabled: !root.busy;
-            text <=> ToolState.opt2;
-            accessible-label: ToolState.opt2-label;
+        if ToolState.has-advanced && ToolState.show-advanced: VerticalLayout {
+            spacing: 6px;
+            padding-left: Metrics.space-md;
+            if ToolState.show-flag1: CheckBox {
+                enabled: !root.busy;
+                text: ToolState.flag1-label;
+                checked <=> ToolState.flag1;
+                accessible-label: ToolState.flag1-label;
+            }
+            if ToolState.show-flag2: CheckBox {
+                enabled: !root.busy;
+                text: ToolState.flag2-label;
+                checked <=> ToolState.flag2;
+                accessible-label: ToolState.flag2-label;
+            }
+            if ToolState.show-opt1: FieldLabel {
+                text: ToolState.opt1-label;
+            }
+            if ToolState.show-opt1: LineEdit {
+                enabled: !root.busy;
+                text <=> ToolState.opt1;
+                accessible-label: ToolState.opt1-label;
+            }
+            if ToolState.show-opt2: FieldLabel {
+                text: ToolState.opt2-label;
+            }
+            if ToolState.show-opt2: LineEdit {
+                enabled: !root.busy;
+                text <=> ToolState.opt2;
+                accessible-label: ToolState.opt2-label;
+            }
         }
     }
 
     if root.error != "": ErrorText {
         text: root.error;
     }
+
     HorizontalLayout {
         alignment: start;
         Button {

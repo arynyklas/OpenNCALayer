@@ -8,9 +8,9 @@
 // focus is, and the long text of the confirmation scrolls by the keyboard (the strip at the edge
 // of its body is on the Tab ring: the arrows, PageUp/PageDown, Home and End).
 
-import { Button, CheckBox, ComboBox, LineEdit, Palette, StandardListView, TextEdit } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, StandardListView, TextEdit } from "std-widgets.slint";
 import { ReportRow, ReportView } from "report.slint";
-import { DialogScroll, ErrorText, EscapeScope, FieldLabel, Heading, Hint, Metrics, NameText, PluginFrame, Subheading, Tone } from "common.slint";
+import { BusyRow, Callout, DialogScroll, ErrorText, EscapeScope, FieldLabel, Heading, Hint, Metrics, NameText, PluginFrame, StepBar, Subheading, SurfaceCard, Theme, Type } from "common.slint";
 
 // One operation of the list.
 export struct PluginOperationRow {
@@ -169,90 +169,125 @@ component ConsentStep inherits VerticalLayout {
     init => {
         cancel-button.focus();
     }
-    Text {
+
+    if PluginsState.c-lead != "": Callout {
+        tone: 1;
+        compact: true;
         text: PluginsState.c-lead;
-        wrap: word-wrap;
     }
 
     DialogScroll {
         max-height: root.room;
         content-y <=> PluginsState.c-scroll-y;
-        for line in PluginsState.c-trusted: NameText {
-            text: line;
-        }
-        if PluginsState.c-inputs.length > 0: VerticalLayout {
-            spacing: 2px;
-            Text {
-                text: PluginsState.c-inputs-caption;
-                wrap: word-wrap;
-            }
+        content-pad: 8px;
+        content-pad-right: 14px;
+        content-spacing: Metrics.space-sm;
 
-            for line in PluginsState.c-inputs: NameText {
+        // Trusted operation facts and user inputs come before the key and before the plugin's
+        // quarantined frames.
+        SurfaceCard {
+            accent-tone: 1;
+            inner-pad: 10px;
+            inner-spacing: 6px;
+
+            for line in PluginsState.c-trusted: NameText {
                 text: line;
             }
-        }
-        Subheading {
-            text: PluginsState.c-key-heading;
+            if PluginsState.c-inputs.length > 0: VerticalLayout {
+                spacing: 2px;
+                Text {
+                    text: PluginsState.c-inputs-caption;
+                    font-size: Type.label;
+                    font-weight: 600;
+                    color: Theme.text-primary();
+                    wrap: word-wrap;
+                }
+
+                for line in PluginsState.c-inputs: NameText {
+                    text: line;
+                }
+            }
         }
 
-        for line in PluginsState.c-key-lines: NameText {
-            text: line;
-        }
-        FieldLabel {
-            text: PluginsState.c-fingerprint-caption;
-        }
+        // Key and certificate identity.
+        SurfaceCard {
+            inner-pad: 10px;
+            inner-spacing: 6px;
 
-        LineEdit {
-            read-only: true;
-            text: PluginsState.c-fingerprint;
-            accessible-label: PluginsState.c-fingerprint-caption;
-        }
+            Subheading {
+                text: PluginsState.c-key-heading;
+            }
 
-        for line in PluginsState.c-file-lines: NameText {
-            text: line;
-        }
-        FieldLabel {
-            text: PluginsState.c-file-sha-caption;
-        }
-
-        LineEdit {
-            read-only: true;
-            text: PluginsState.c-file-sha;
-            accessible-label: PluginsState.c-file-sha-caption;
-        }
-
-        if PluginsState.c-prehash != "": VerticalLayout {
-            spacing: 4px;
+            for line in PluginsState.c-key-lines: NameText {
+                text: line;
+            }
             FieldLabel {
-                text: PluginsState.c-prehash-caption;
+                text: PluginsState.c-fingerprint-caption;
             }
 
             LineEdit {
                 read-only: true;
-                text: PluginsState.c-prehash;
-                accessible-label: PluginsState.c-prehash-caption;
+                text: PluginsState.c-fingerprint;
+                accessible-label: PluginsState.c-fingerprint-caption;
             }
         }
-        FieldLabel {
-            text: PluginsState.c-package-caption;
+
+        // Approved file / content digest and plugin package hash.
+        SurfaceCard {
+            inner-pad: 10px;
+            inner-spacing: 6px;
+
+            for line in PluginsState.c-file-lines: NameText {
+                text: line;
+            }
+            FieldLabel {
+                text: PluginsState.c-file-sha-caption;
+            }
+
+            LineEdit {
+                read-only: true;
+                text: PluginsState.c-file-sha;
+                accessible-label: PluginsState.c-file-sha-caption;
+            }
+
+            if PluginsState.c-prehash != "": VerticalLayout {
+                spacing: 4px;
+                FieldLabel {
+                    text: PluginsState.c-prehash-caption;
+                }
+
+                LineEdit {
+                    read-only: true;
+                    text: PluginsState.c-prehash;
+                    accessible-label: PluginsState.c-prehash-caption;
+                }
+            }
+            FieldLabel {
+                text: PluginsState.c-package-caption;
+            }
+
+            LineEdit {
+                read-only: true;
+                text: PluginsState.c-package-sha;
+                accessible-label: PluginsState.c-package-caption;
+            }
+
+            Text {
+                text: PluginsState.c-ttl;
+                font-size: Type.caption;
+                color: Theme.text-secondary();
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: PluginsState.c-trust-note;
+                font-size: Type.caption;
+                color: Theme.text-secondary();
+                wrap: word-wrap;
+            }
         }
 
-        LineEdit {
-            read-only: true;
-            text: PluginsState.c-package-sha;
-            accessible-label: PluginsState.c-package-caption;
-        }
-
-        Text {
-            text: PluginsState.c-ttl;
-            wrap: word-wrap;
-        }
-
-        Text {
-            text: PluginsState.c-trust-note;
-            wrap: word-wrap;
-        }
-
+        // Quarantined plugin-supplied strings, always after the host's trusted summary.
         PluginFrame {
             caption: PluginsState.c-frame-name-caption;
             label: PluginsState.c-frame-name;
@@ -299,61 +334,70 @@ component ConsentStep inherits VerticalLayout {
 
 // The key step: its first focus is the password.
 component KeyStep inherits VerticalLayout {
-    spacing: 8px;
+    spacing: Metrics.space-md;
     init => {
         password-edit.focus();
     }
-    FieldLabel {
-        text: PluginsState.password-label;
-    }
 
-    password-edit := LineEdit {
-        enabled: !PluginsState.busy;
-        input-type: password;
-        text <=> PluginsState.password;
-        accessible-label: PluginsState.password-label;
-        // Enter opens the key store and shows its certificates; it agrees to nothing.
-        accepted => {
-            PluginsState.unlock();
+    SurfaceCard {
+        inner-pad: Metrics.space-md;
+        inner-spacing: Metrics.space-sm;
+
+        FieldLabel {
+            text: PluginsState.password-label;
         }
-    }
 
-    if PluginsState.error != "": ErrorText {
-        text: PluginsState.error;
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Button {
-            text: PluginsState.open-store-label;
-            primary: PluginsState.certs.length == 0;
+        password-edit := LineEdit {
             enabled: !PluginsState.busy;
-            accessible-label: PluginsState.open-store-label;
-            clicked => {
+            input-type: password;
+            text <=> PluginsState.password;
+            accessible-label: PluginsState.password-label;
+            // Enter opens the key store and shows its certificates; it agrees to nothing.
+            accepted => {
                 PluginsState.unlock();
             }
         }
 
-        Button {
-            text: PluginsState.back-label;
-            enabled: !PluginsState.busy;
-            accessible-label: PluginsState.back-label;
-            clicked => {
-                PluginsState.back();
-            }
+        if PluginsState.error != "": ErrorText {
+            text: PluginsState.error;
         }
 
-        Button {
-            text: PluginsState.cancel-label;
-            accessible-label: PluginsState.cancel-label;
-            clicked => {
-                PluginsState.cancel();
+        HorizontalLayout {
+            spacing: Metrics.space-sm;
+            alignment: start;
+            Button {
+                text: PluginsState.open-store-label;
+                primary: PluginsState.certs.length == 0;
+                enabled: !PluginsState.busy;
+                accessible-label: PluginsState.open-store-label;
+                clicked => {
+                    PluginsState.unlock();
+                }
+            }
+
+            Button {
+                text: PluginsState.back-label;
+                enabled: !PluginsState.busy;
+                accessible-label: PluginsState.back-label;
+                clicked => {
+                    PluginsState.back();
+                }
+            }
+
+            Button {
+                text: PluginsState.cancel-label;
+                accessible-label: PluginsState.cancel-label;
+                clicked => {
+                    PluginsState.cancel();
+                }
             }
         }
     }
 
-    if PluginsState.certs.length > 0: VerticalLayout {
-        spacing: 8px;
+    if PluginsState.certs.length > 0: SurfaceCard {
+        inner-pad: Metrics.space-md;
+        inner-spacing: Metrics.space-sm;
+
         FieldLabel {
             text: PluginsState.choose-label;
         }
@@ -383,12 +427,16 @@ component KeyStep inherits VerticalLayout {
         }
 
         // Prepares the confirmation: nothing is signed by it.
-        Button {
-            text: PluginsState.show-consent-label;
-            enabled: PluginsState.cert-index >= 0 && !PluginsState.busy;
-            accessible-label: PluginsState.show-consent-label;
-            clicked => {
-                PluginsState.cert-chosen(PluginsState.cert-index);
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: PluginsState.show-consent-label;
+                primary: true;
+                enabled: PluginsState.cert-index >= 0 && !PluginsState.busy;
+                accessible-label: PluginsState.show-consent-label;
+                clicked => {
+                    PluginsState.cert-chosen(PluginsState.cert-index);
+                }
             }
         }
     }
@@ -401,28 +449,42 @@ export component PluginsPage inherits EscapeScope {
         PluginsState.cancel();
     }
     VerticalLayout {
-        spacing: 8px;
+        spacing: Metrics.space-md;
         alignment: start;
-        Heading {
-            text: PluginsState.title;
-            accessible-role: text;
+
+        VerticalLayout {
+            spacing: Metrics.space-sm;
+
+            Heading {
+                text: PluginsState.title;
+                accessible-role: text;
+            }
+
+            if PluginsState.step >= 1: StepBar {
+                labels: [@tr("Parameters"), @tr("Certificate"), @tr("Confirmation"), @tr("Result")];
+                current: PluginsState.step == 1 ? 0
+                    : PluginsState.step == 2 ? 1
+                    : PluginsState.step <= 4 ? 2
+                    : 3;
+            }
         }
 
         if PluginsState.step == 0: VerticalLayout {
-            spacing: 8px;
-            Text {
+            spacing: Metrics.space-md;
+
+            if PluginsState.intro != "": Hint {
                 text: PluginsState.intro;
-                wrap: word-wrap;
             }
 
-            if PluginsState.list-note != "": Text {
+            if PluginsState.list-note != "": Callout {
+                tone: 0;
                 text: PluginsState.list-note;
-                wrap: word-wrap;
-                font-weight: 600;
-                accessible-role: text;
             }
-            for group[gi] in PluginsState.groups: VerticalLayout {
-                spacing: 4px;
+
+            for group[gi] in PluginsState.groups: SurfaceCard {
+                inner-pad: Metrics.space-md;
+                inner-spacing: Metrics.space-sm;
+
                 Subheading {
                     text: group.heading;
                     wrap: char-wrap;
@@ -433,46 +495,56 @@ export component PluginsPage inherits EscapeScope {
                     label: group.name;
                 }
 
-                for op[oi] in group.operations: VerticalLayout {
-                    spacing: 4px;
-                    padding-left: 12px;
-                    NameText {
-                        text: op.heading;
-                        font-weight: 700;
-                    }
+                for op[oi] in group.operations: Rectangle {
+                    background: Theme.card-subtle();
+                    border-width: 1px;
+                    border-color: Theme.border();
+                    border-radius: Metrics.radius-sm;
 
-                    Hint {
-                        text: op.key-line;
-                    }
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
 
-                    PluginFrame {
-                        caption: op.label-caption;
-                        label: op.label;
-                    }
+                        NameText {
+                            text: op.heading;
+                            font-weight: 700;
+                        }
 
-                    HorizontalLayout {
-                        alignment: start;
-                        Button {
-                            text: PluginsState.open-label;
-                            enabled: op.can-open && !PluginsState.busy;
-                            accessible-label: op.open-label;
-                            clicked => {
-                                PluginsState.open-operation(gi, oi);
+                        Hint {
+                            text: op.key-line;
+                        }
+
+                        PluginFrame {
+                            caption: op.label-caption;
+                            label: op.label;
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                text: PluginsState.open-label;
+                                enabled: op.can-open && !PluginsState.busy;
+                                accessible-label: op.open-label;
+                                clicked => {
+                                    PluginsState.open-operation(gi, oi);
+                                }
                             }
                         }
                     }
                 }
             }
-            if PluginsState.hidden.length > 0: VerticalLayout {
-                spacing: 4px;
-                Subheading {
-                    text: PluginsState.hidden-heading;
-                }
+
+            if PluginsState.hidden.length > 0: SurfaceCard {
+                title: PluginsState.hidden-heading;
+                inner-pad: Metrics.space-md;
+                inner-spacing: Metrics.space-sm;
 
                 for row in PluginsState.hidden: VerticalLayout {
-                    spacing: 2px;
+                    spacing: 4px;
                     NameText {
                         text: row.line;
+                        font-size: Type.label;
+                        color: Theme.text-secondary();
                     }
 
                     if row.name != "": PluginFrame {
@@ -481,9 +553,11 @@ export component PluginsPage inherits EscapeScope {
                     }
                 }
             }
+
             if PluginsState.error != "": ErrorText {
                 text: PluginsState.error;
             }
+
             HorizontalLayout {
                 alignment: start;
                 Button {
@@ -496,145 +570,168 @@ export component PluginsPage inherits EscapeScope {
                 }
             }
         }
+
         if PluginsState.step == 1: VerticalLayout {
-            spacing: 8px;
-            Text {
-                text: PluginsState.form-intro;
-                wrap: word-wrap;
+            spacing: Metrics.space-md;
+
+            SurfaceCard {
+                inner-pad: Metrics.space-md;
+                inner-spacing: Metrics.space-sm;
+
+                Text {
+                    text: PluginsState.form-intro;
+                    font-size: Type.body;
+                    color: Theme.text-primary();
+                    wrap: word-wrap;
+                }
+
+                PluginFrame {
+                    caption: PluginsState.label-caption;
+                    label: PluginsState.label;
+                }
             }
 
-            PluginFrame {
-                caption: PluginsState.label-caption;
-                label: PluginsState.label;
-            }
+            SurfaceCard {
+                inner-pad: Metrics.space-md;
+                inner-spacing: Metrics.space-sm;
 
-            for field[i] in PluginsState.fields: VerticalLayout {
-                spacing: 4px;
-                if field.kind == 0: VerticalLayout {
-                    spacing: 4px;
-                    FieldLabel {
-                        text: field.label;
+                for field[i] in PluginsState.fields: VerticalLayout {
+                    spacing: Metrics.space-xs;
+                    if field.kind == 0: VerticalLayout {
+                        spacing: Metrics.space-xs;
+                        FieldLabel {
+                            text: field.label;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Metrics.space-sm;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                text: field.text;
+                                placeholder-text: field.placeholder;
+                                accessible-label: field.label;
+                                edited(text) => {
+                                    PluginsState.field-text(i, text);
+                                }
+                            }
+
+                            Button {
+                                text: @tr("Browse…");
+                                accessible-label: @tr("Browse…") + " " + field.label;
+                                clicked => {
+                                    PluginsState.browse-field(i);
+                                }
+                            }
+                        }
                     }
+                    if field.kind == 1: VerticalLayout {
+                        spacing: Metrics.space-xs;
+                        FieldLabel {
+                            text: field.label;
+                        }
 
-                    HorizontalLayout {
-                        spacing: 8px;
                         LineEdit {
-                            horizontal-stretch: 1;
                             text: field.text;
-                            placeholder-text: field.placeholder;
                             accessible-label: field.label;
                             edited(text) => {
                                 PluginsState.field-text(i, text);
                             }
                         }
+                    }
+                    if field.kind == 2 || field.kind == 4: VerticalLayout {
+                        spacing: Metrics.space-xs;
+                        FieldLabel {
+                            text: field.label;
+                        }
 
-                        Button {
-                            text: @tr("Browse…");
-                            accessible-label: @tr("Browse…") + " " + field.label;
-                            clicked => {
-                                PluginsState.browse-field(i);
+                        ComboBox {
+                            model: field.choices;
+                            current-index: field.index;
+                            accessible-label: field.label;
+                            selected(value) => {
+                                PluginsState.field-choice(i, self.current-index);
                             }
                         }
                     }
-                }
-                if field.kind == 1: VerticalLayout {
-                    spacing: 4px;
-                    FieldLabel {
+                    if field.kind == 3: CheckBox {
                         text: field.label;
+                        checked: field.flag;
+                        accessible-label: field.label;
+                        toggled => {
+                            PluginsState.field-flag(i, self.checked);
+                        }
                     }
+                }
 
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border();
+                }
+
+                FieldLabel {
+                    text: PluginsState.store-label;
+                }
+
+                HorizontalLayout {
+                    spacing: Metrics.space-sm;
                     LineEdit {
-                        text: field.text;
-                        accessible-label: field.label;
-                        edited(text) => {
-                            PluginsState.field-text(i, text);
+                        horizontal-stretch: 1;
+                        text <=> PluginsState.store-path;
+                        placeholder-text: PluginsState.store-placeholder;
+                        accessible-label: PluginsState.store-label;
+                        accepted => {
+                            PluginsState.form-continue();
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Browse…");
+                        accessible-label: @tr("Browse…") + " " + PluginsState.store-label;
+                        clicked => {
+                            PluginsState.browse-store();
                         }
                     }
                 }
-                if field.kind == 2 || field.kind == 4: VerticalLayout {
-                    spacing: 4px;
-                    FieldLabel {
-                        text: field.label;
-                    }
 
-                    ComboBox {
-                        model: field.choices;
-                        current-index: field.index;
-                        accessible-label: field.label;
-                        selected(value) => {
-                            PluginsState.field-choice(i, self.current-index);
+                if PluginsState.error != "": ErrorText {
+                    text: PluginsState.error;
+                }
+
+                HorizontalLayout {
+                    spacing: Metrics.space-sm;
+                    alignment: start;
+                    Button {
+                        text: PluginsState.continue-label;
+                        primary: true;
+                        enabled: !PluginsState.busy;
+                        accessible-label: PluginsState.continue-label;
+                        clicked => {
+                            PluginsState.form-continue();
                         }
                     }
-                }
-                if field.kind == 3: CheckBox {
-                    text: field.label;
-                    checked: field.flag;
-                    accessible-label: field.label;
-                    toggled => {
-                        PluginsState.field-flag(i, self.checked);
-                    }
-                }
-            }
-            FieldLabel {
-                text: PluginsState.store-label;
-            }
 
-            HorizontalLayout {
-                spacing: 8px;
-                LineEdit {
-                    horizontal-stretch: 1;
-                    text <=> PluginsState.store-path;
-                    placeholder-text: PluginsState.store-placeholder;
-                    accessible-label: PluginsState.store-label;
-                    accepted => {
-                        PluginsState.form-continue();
-                    }
-                }
-
-                Button {
-                    text: @tr("Browse…");
-                    accessible-label: @tr("Browse…") + " " + PluginsState.store-label;
-                    clicked => {
-                        PluginsState.browse-store();
-                    }
-                }
-            }
-
-            if PluginsState.error != "": ErrorText {
-                text: PluginsState.error;
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Button {
-                    text: PluginsState.continue-label;
-                    primary: true;
-                    enabled: !PluginsState.busy;
-                    accessible-label: PluginsState.continue-label;
-                    clicked => {
-                        PluginsState.form-continue();
-                    }
-                }
-
-                Button {
-                    text: PluginsState.back-label;
-                    accessible-label: PluginsState.back-label;
-                    clicked => {
-                        PluginsState.back();
+                    Button {
+                        text: PluginsState.back-label;
+                        accessible-label: PluginsState.back-label;
+                        clicked => {
+                            PluginsState.back();
+                        }
                     }
                 }
             }
         }
+
         if PluginsState.step == 2: KeyStep { }
         if PluginsState.step == 3: ConsentStep {
             room: root.room;
         }
-        if PluginsState.step == 4: VerticalLayout {
-            spacing: 8px;
-            Text {
-                text: PluginsState.running;
-                wrap: word-wrap;
-                accessible-role: text;
+
+        if PluginsState.step == 4: SurfaceCard {
+            inner-pad: Metrics.space-md;
+            inner-spacing: Metrics.space-md;
+
+            BusyRow {
+                label: PluginsState.running;
             }
 
             HorizontalLayout {
@@ -648,8 +745,10 @@ export component PluginsPage inherits EscapeScope {
                 }
             }
         }
+
         if PluginsState.step == 5: VerticalLayout {
-            spacing: 8px;
+            spacing: Metrics.space-md;
+
             ReportView {
                 headline: PluginsState.report-headline;
                 tone: PluginsState.report-tone;
@@ -657,21 +756,40 @@ export component PluginsPage inherits EscapeScope {
             }
 
             if PluginsState.reply != "": VerticalLayout {
-                spacing: 4px;
-                // The plugin's reply is its own text: in the plugin's frame, selectable, and
-                // read by the keyboard.
+                spacing: Metrics.space-xs;
+                // The plugin's reply is its own text: in a quarantined frame matching
+                // `PluginFrame`, selectable, and read by the keyboard.
                 Rectangle {
-                    border-width: 2px;
-                    border-color: Tone.warning();
-                    border-radius: 4px;
-                    background: Palette.alternate-background;
+                    min-width: 0px;
+                    border-width: 1px;
+                    border-color: Theme.warning-border();
+                    border-radius: Metrics.radius-sm;
+                    background: Theme.warning-bg();
+                    clip: true;
+
+                    Rectangle {
+                        x: 2px;
+                        y: 4px;
+                        width: 3px;
+                        height: max(0px, parent.height - 8px);
+                        border-radius: 1.5px;
+                        background: Theme.warning-bar();
+                    }
+
                     VerticalLayout {
-                        padding: 6px;
-                        spacing: 4px;
+                        min-width: 0px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        padding-left: 13px;
+                        padding-right: 8px;
+                        spacing: 6px;
+
                         Text {
                             text: PluginsState.reply-caption;
+                            font-size: Type.caption;
+                            font-weight: 600;
                             wrap: word-wrap;
-                            color: Tone.quiet();
+                            color: Theme.warning-fg();
                         }
 
                         TextEdit {
@@ -688,6 +806,7 @@ export component PluginsPage inherits EscapeScope {
                     text: PluginsState.reply-cut;
                 }
             }
+
             Hint {
                 text: PluginsState.result-note;
             }
@@ -710,7 +829,7 @@ export component PluginsPage inherits EscapeScope {
             }
 
             HorizontalLayout {
-                spacing: 8px;
+                spacing: Metrics.space-sm;
                 alignment: start;
                 Button {
                     text: PluginsState.finish-label;

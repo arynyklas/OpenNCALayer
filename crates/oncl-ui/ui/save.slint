@@ -2,13 +2,25 @@
 // top of it.
 
 import { Button } from "std-widgets.slint";
-import { ActionBar, DialogScroll, EscapeScope, Metrics, NameText, Subheading } from "common.slint";
+import {
+    ActionBar,
+    DialogScroll,
+    EscapeScope,
+    FooterBar,
+    Metrics,
+    NameText,
+    RequestBanner,
+    SurfaceCard,
+    Theme,
+    Type,
+} from "common.slint";
 
 export component SaveDialog inherits Window {
     title: "OpenNCALayer";
     always-on-top: true;
     min-width: Metrics.dialog-min-width;
     min-height: Metrics.min-height;
+    background: Theme.canvas();
     forward-focus: browse-button;
 
     // The requesting page's origin.
@@ -29,37 +41,56 @@ export component SaveDialog inherits Window {
         escape => {
             root.cancel();
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            spacing: 0px;
+
             DialogScroll {
-                NameText {
-                    text: root.requester;
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
+
+                RequestBanner {
+                    requester-text: root.requester;
+                    plugin-text: root.source == "" ? "" : @tr("Plugin: {}", root.source);
+                    action-tone: 0;
                 }
 
-                NameText {
-                    text: @tr("Plugin: {}", root.source);
-                }
+                SurfaceCard {
+                    Rectangle {
+                        background: Theme.card-subtle();
+                        border-width: 1px;
+                        border-color: Theme.border();
+                        border-radius: Metrics.radius-sm;
 
-                Subheading {
-                    text: @tr("Save the file: {}", root.file-name);
-                    wrap: char-wrap;
+                        VerticalLayout {
+                            padding: 10px;
+
+                            NameText {
+                                text: @tr("Save the file: {}", root.file-name);
+                                font-size: Type.dialog-title;
+                                font-weight: 700;
+                                color: Theme.text-primary();
+                            }
+                        }
+                    }
                 }
             }
 
-            actions := ActionBar {
-                browse-button := Button {
-                    text: @tr("Browse…");
-                    primary: true;
-                    clicked => {
-                        root.browse();
+            FooterBar {
+                actions := ActionBar {
+                    browse-button := Button {
+                        text: @tr("Browse…");
+                        primary: true;
+                        clicked => {
+                            root.browse();
+                        }
                     }
-                }
 
-                Button {
-                    text: @tr("Cancel");
-                    clicked => {
-                        root.cancel();
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.cancel();
+                        }
                     }
                 }
             }

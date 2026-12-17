@@ -4,11 +4,12 @@
 // the browser extension's registration (acted on at once). The states and messages are
 // composed in Rust.
 
-import { Button, CheckBox, ComboBox, GroupBox } from "std-widgets.slint";
-import { ActionBar, BusyRow, DialogScroll, Disclosure, EscapeScope, FieldLabel, Hint, Metrics, StatusArea, TextField } from "common.slint";
+import { Button, CheckBox, ComboBox } from "std-widgets.slint";
+import { ActionBar, BusyRow, DialogScroll, Disclosure, EscapeScope, FieldLabel, FooterBar, Hint, Metrics, StatusArea, SurfaceCard, TextField, Theme, Type } from "common.slint";
 
 export component SettingsWindow inherits Window {
     title: @tr("OpenNCALayer settings");
+    background: Theme.canvas();
     min-width: Metrics.form-min-width;
     min-height: Metrics.min-height;
 
@@ -61,15 +62,23 @@ export component SettingsWindow inherits Window {
                 root.dismiss();
             }
         }
+
         VerticalLayout {
-            padding: Metrics.pad;
-            spacing: Metrics.gap;
+            padding: 0px;
+            spacing: 0px;
+
             DialogScroll {
-                GroupBox {
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-lg;
+
+                SurfaceCard {
                     vertical-stretch: 0;
                     title: @tr("General");
+                    inner-spacing: Metrics.space-sm;
+
                     VerticalLayout {
-                        spacing: Metrics.gap;
+                        spacing: Metrics.space-xs;
+
                         FieldLabel {
                             text: @tr("Language");
                         }
@@ -80,6 +89,10 @@ export component SettingsWindow inherits Window {
                             current-index <=> root.language;
                             accessible-label: @tr("Language");
                         }
+                    }
+
+                    VerticalLayout {
+                        spacing: Metrics.space-xs;
 
                         FieldLabel {
                             text: @tr("Size of the windows and the text");
@@ -95,12 +108,21 @@ export component SettingsWindow inherits Window {
                         Hint {
                             text: @tr("On top of the system's own scale; every window takes it as soon as it is saved.");
                         }
+                    }
 
-                        CheckBox {
-                            text: @tr("Start at login");
-                            enabled: !root.busy;
-                            checked <=> root.autostart;
-                        }
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border();
+                    }
+
+                    CheckBox {
+                        text: @tr("Start at login");
+                        enabled: !root.busy;
+                        checked <=> root.autostart;
+                    }
+
+                    VerticalLayout {
+                        spacing: Metrics.space-xs;
 
                         CheckBox {
                             text: @tr("Tokens and ID cards (experimental)");
@@ -114,61 +136,72 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                GroupBox {
+                SurfaceCard {
                     vertical-stretch: 0;
                     title: @tr("Proxy for time stamps, OCSP and CRL");
-                    VerticalLayout {
-                        spacing: Metrics.gap;
-                        ComboBox {
-                            enabled: !root.busy;
-                            model: [@tr("No proxy"), @tr("System proxy"), @tr("This proxy:")];
-                            current-index <=> root.proxy-mode;
-                            accessible-label: @tr("Proxy for time stamps, OCSP and CRL");
-                        }
+                    inner-spacing: Metrics.space-sm;
 
-                        TextField {
-                            label: @tr("Proxy address");
-                            field-enabled: !root.busy && root.proxy-mode == 2;
-                            placeholder: "http://proxy.example:3128";
-                            text <=> root.proxy-url;
-                        }
+                    ComboBox {
+                        enabled: !root.busy;
+                        model: [@tr("No proxy"), @tr("System proxy"), @tr("This proxy:")];
+                        current-index <=> root.proxy-mode;
+                        accessible-label: @tr("Proxy for time stamps, OCSP and CRL");
+                    }
 
-                        Hint {
-                            text: @tr("HTTP proxies only; SOCKS is not supported.");
-                        }
+                    TextField {
+                        label: @tr("Proxy address");
+                        field-enabled: !root.busy && root.proxy-mode == 2;
+                        placeholder: "http://proxy.example:3128";
+                        text <=> root.proxy-url;
+                    }
+
+                    Hint {
+                        text: @tr("HTTP proxies only; SOCKS is not supported.");
                     }
                 }
 
-                GroupBox {
+                SurfaceCard {
                     vertical-stretch: 0;
                     title: @tr("Updates");
-                    VerticalLayout {
-                        spacing: Metrics.gap;
-                        CheckBox {
-                            text: @tr("Update automatically");
-                            enabled: !root.busy;
-                            checked <=> root.updates-enabled;
-                        }
+                    inner-spacing: Metrics.space-sm;
 
-                        if root.updates-enabled: CheckBox {
+                    CheckBox {
+                        text: @tr("Update automatically");
+                        enabled: !root.busy;
+                        checked <=> root.updates-enabled;
+                    }
+
+                    if root.updates-enabled: VerticalLayout {
+                        spacing: Metrics.space-xs;
+
+                        CheckBox {
                             text: @tr("Check plugin revocations");
                             enabled: false;
                             checked: true;
                         }
 
-                        if root.updates-enabled: Hint {
+                        Hint {
                             text: @tr("Included in automatic updates");
                         }
+                    }
 
-                        if !root.updates-enabled: CheckBox {
-                            text: @tr("Check plugin revocations");
-                            enabled: !root.busy;
-                            checked <=> root.check-revocations;
-                        }
+                    if !root.updates-enabled: CheckBox {
+                        text: @tr("Check plugin revocations");
+                        enabled: !root.busy;
+                        checked <=> root.check-revocations;
+                    }
 
-                        Hint {
-                            text: @tr("Every few hours OpenNCALayer contacts arynyklas.github.io and turns off the plugins their publisher or OpenNCALayer revoked. No new versions are installed by it.");
-                        }
+                    Hint {
+                        text: @tr("Every few hours OpenNCALayer contacts arynyklas.github.io and turns off the plugins their publisher or OpenNCALayer revoked. No new versions are installed by it.");
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border();
+                    }
+
+                    VerticalLayout {
+                        spacing: Metrics.space-xs;
 
                         FieldLabel {
                             text: @tr("Channel");
@@ -180,44 +213,69 @@ export component SettingsWindow inherits Window {
                             current-index <=> root.update-channel;
                             accessible-label: @tr("Channel");
                         }
+                    }
 
-                        Text {
-                            text: root.update-state;
-                            wrap: word-wrap;
-                        }
+                    if root.update-state != "": Rectangle {
+                        background: Theme.card-subtle();
+                        border-width: 1px;
+                        border-color: Theme.border();
+                        border-radius: Metrics.radius-sm;
 
                         HorizontalLayout {
-                            alignment: start;
-                            Button {
-                                text: @tr("Check now");
-                                enabled: !root.busy && root.can-check-updates;
-                                clicked => {
-                                    root.check-updates();
-                                }
+                            padding: Metrics.space-sm;
+
+                            Text {
+                                text: root.update-state;
+                                font-size: Type.label;
+                                color: Theme.text-secondary();
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        Button {
+                            text: @tr("Check now");
+                            enabled: !root.busy && root.can-check-updates;
+                            clicked => {
+                                root.check-updates();
                             }
                         }
                     }
                 }
 
-                advanced := Disclosure {
-                    title: @tr("Advanced");
-                }
+                VerticalLayout {
+                    spacing: Metrics.space-md;
 
-                if advanced.open: VerticalLayout {
-                    spacing: Metrics.gap;
-                    GroupBox {
-                        vertical-stretch: 0;
-                        title: @tr("Original NCALayer");
-                        VerticalLayout {
-                            spacing: Metrics.gap;
-                            Text {
+                    HorizontalLayout {
+                        alignment: start;
+
+                        advanced := Disclosure {
+                            title: @tr("Advanced");
+                        }
+                    }
+
+                    if advanced.open: VerticalLayout {
+                        spacing: Metrics.space-md;
+
+                        SurfaceCard {
+                            vertical-stretch: 0;
+                            title: @tr("Original NCALayer");
+                            inner-spacing: Metrics.space-sm;
+
+                            if root.original-state != "": Text {
                                 text: root.original-state;
+                                font-size: Type.label;
+                                color: Theme.text-secondary();
                                 wrap: word-wrap;
                             }
 
                             HorizontalLayout {
-                                spacing: Metrics.gap;
+                                spacing: Metrics.space-sm;
                                 alignment: start;
+
                                 Button {
                                     text: @tr("Disable the original's autostart");
                                     enabled: !root.busy && root.can-disable-original;
@@ -235,21 +293,23 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                         }
-                    }
 
-                    GroupBox {
-                        vertical-stretch: 0;
-                        title: @tr("Browser extension");
-                        VerticalLayout {
-                            spacing: Metrics.gap;
-                            Text {
+                        SurfaceCard {
+                            vertical-stretch: 0;
+                            title: @tr("Browser extension");
+                            inner-spacing: Metrics.space-sm;
+
+                            if root.extension-state != "": Text {
                                 text: root.extension-state;
+                                font-size: Type.label;
+                                color: Theme.text-secondary();
                                 wrap: word-wrap;
                             }
 
                             HorizontalLayout {
-                                spacing: Metrics.gap;
+                                spacing: Metrics.space-sm;
                                 alignment: start;
+
                                 Button {
                                     text: @tr("Register");
                                     enabled: !root.busy;
@@ -271,29 +331,42 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            if root.busy: BusyRow {
-                label: @tr("Please wait…");
-            }
-            if !root.message.is-empty: StatusArea {
-                message: root.message;
-                error: root.message-is-error;
-            }
-            actions := ActionBar {
-                Button {
-                    text: @tr("Save");
-                    primary: true;
-                    enabled: !root.busy;
-                    clicked => {
-                        root.save();
-                    }
+            if root.busy || !root.message.is-empty: VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-top: Metrics.space-sm;
+                padding-bottom: Metrics.space-sm;
+                spacing: Metrics.space-sm;
+
+                if root.busy: BusyRow {
+                    label: @tr("Please wait…");
                 }
 
-                Button {
-                    text: @tr("Close");
-                    // Closing waits for the running action: its outcome is shown here.
-                    enabled: !root.busy;
-                    clicked => {
-                        root.dismiss();
+                if !root.message.is-empty: StatusArea {
+                    message: root.message;
+                    error: root.message-is-error;
+                }
+            }
+
+            FooterBar {
+                actions := ActionBar {
+                    Button {
+                        text: @tr("Save");
+                        primary: true;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.save();
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Close");
+                        // Closing waits for the running action: its outcome is shown here.
+                        enabled: !root.busy;
+                        clicked => {
+                            root.dismiss();
+                        }
                     }
                 }
             }

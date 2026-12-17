@@ -1,17 +1,212 @@
-// What every service window shares, so that the settings, plugins, certificate wizard, About,
-// stop/install questions and the request dialogs look and behave alike: the sizes, the tones of
-// text, a heading, a field with its label, the message line, the busy row, a link that the
-// keyboard reaches, the scrolling body with the action bar that never scrolls away, and
-// Escape. The std widgets draw the focus of their controls and follow the system's palette;
-// nothing here loads a theme.
+// Design system foundation shared across every OpenNCALayer dialog, service window, and
+// workspace page: semantic light/dark color tokens (`Theme`, `Tone`), spacing/radius/size
+// tokens (`Metrics`), typography scale (`Type`), card/banner/chrome primitives (`Badge`,
+// `SurfaceCard`, `RequestBanner`, `SelectableCard`, `Callout`, `FooterBar`, `StepBar`),
+// keyboard-accessible scroll/link/disclosure/escape helpers, and standard form fields.
+// Built for Slint's software renderer (zero blur or heavy gradients) and 100%–200% UI scale.
 
 import { Button, LineEdit, Palette, ScrollView, Spinner } from "std-widgets.slint";
+
+// Verified WCAG AA/AAA light and dark color tokens driven by the system `Palette.color-scheme`.
+// Semantic states are never conveyed by color alone: labels, pills, glyphs, and borders pair with it.
+export global Theme {
+    public pure function is-dark() -> bool {
+        return Palette.color-scheme == ColorScheme.dark;
+    }
+
+    // Surfaces
+    public pure function canvas() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #13171d : #f4f6f9;
+    }
+    public pure function card() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #1b212a : #ffffff;
+    }
+    public pure function card-subtle() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #161c24 : #f8fafc;
+    }
+    public pure function card-hover() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #222a35 : #f1f5f9;
+    }
+    public pure function footer() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #171d26 : #ffffff;
+    }
+
+    // Borders
+    public pure function border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #2b3544 : #dce2ea;
+    }
+    public pure function border-strong() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #697789 : #7b8794;
+    }
+
+    // Typography
+    public pure function text-primary() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #f0f4f8 : #161b22;
+    }
+    public pure function text-secondary() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #b0bccb : #4b5563;
+    }
+    public pure function text-muted() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #95a3b5 : #5c6675;
+    }
+
+    // Primary cobalt accent & tonal selection
+    public pure function accent() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #7cb3ff : #0f52ba;
+    }
+    public pure function on-accent() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #13171d : #ffffff;
+    }
+    public pure function accent-soft() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #172842 : #edf3fe;
+    }
+    public pure function accent-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #60a5fa : #2563eb;
+    }
+    public pure function accent-text() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #a8ccff : #0c4399;
+    }
+    public pure function focus-ring() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #7cb3ff : #0f52ba;
+    }
+
+    // Action tone 1: Signing (royal indigo)
+    public pure function sign-bg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #1a2747 : #e9eefc;
+    }
+    public pure function sign-fg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #b2c8ff : #1d3a8a;
+    }
+    public pure function sign-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #2d4478 : #c7d6fa;
+    }
+    public pure function sign-bar() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #60a5fa : #2563eb;
+    }
+
+    // Action tone 2: Authentication (calm teal)
+    public pure function auth-bg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #133130 : #e3f5f2;
+    }
+    public pure function auth-fg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #7ee2d6 : #0d5b54;
+    }
+    public pure function auth-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #205452 : #b6e6de;
+    }
+    public pure function auth-bar() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #2dd4bf : #0f766e;
+    }
+
+    // Action tone 0: Key info / neutral slate
+    public pure function info-bg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #1a2b3d : #eaf1f8;
+    }
+    public pure function info-fg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #a6c6e8 : #2c4a6b;
+    }
+    public pure function info-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #2e4a66 : #c8daec;
+    }
+    public pure function info-bar() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #7aa7d6 : #476b94;
+    }
+
+    // Status tone 3: Success
+    public pure function success-bg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #143022 : #e6f6ec;
+    }
+    public pure function success-fg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #86efac : #166534;
+    }
+    public pure function success-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #235c3e : #a7e3be;
+    }
+    public pure function success-bar() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #4ade80 : #1d8348;
+    }
+
+    // Status tone 4: Warning
+    public pure function warning-bg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #362712 : #fef5e4;
+    }
+    public pure function warning-fg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #fcd34d : #854d0e;
+    }
+    public pure function warning-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #6e4e1c : #f4cf88;
+    }
+    public pure function warning-bar() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #f59e0b : #b4690e;
+    }
+
+    // Status tone 5: Danger / error
+    public pure function danger-bg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #3b191c : #fdecec;
+    }
+    public pure function danger-fg() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #fca5a5 : #b42318;
+    }
+    public pure function danger-border() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #7a2c31 : #f5b8b4;
+    }
+    public pure function danger-bar() -> color {
+        return Palette.color-scheme == ColorScheme.dark ? #f87171 : #c62828;
+    }
+
+    // Shared semantic tone lookups:
+    // 0 = neutral/info, 1 = sign/accent, 2 = auth(teal), 3 = success, 4 = warning, 5 = danger
+    public pure function tone-bg(tone: int) -> color {
+        if tone == 1 { return sign-bg(); }
+        if tone == 2 { return auth-bg(); }
+        if tone == 3 { return success-bg(); }
+        if tone == 4 { return warning-bg(); }
+        if tone == 5 { return danger-bg(); }
+        return info-bg();
+    }
+    public pure function tone-fg(tone: int) -> color {
+        if tone == 1 { return sign-fg(); }
+        if tone == 2 { return auth-fg(); }
+        if tone == 3 { return success-fg(); }
+        if tone == 4 { return warning-fg(); }
+        if tone == 5 { return danger-fg(); }
+        return info-fg();
+    }
+    public pure function tone-border(tone: int) -> color {
+        if tone == 1 { return sign-border(); }
+        if tone == 2 { return auth-border(); }
+        if tone == 3 { return success-border(); }
+        if tone == 4 { return warning-border(); }
+        if tone == 5 { return danger-border(); }
+        return info-border();
+    }
+    public pure function tone-bar(tone: int) -> color {
+        if tone == 1 { return sign-bar(); }
+        if tone == 2 { return auth-bar(); }
+        if tone == 3 { return success-bar(); }
+        if tone == 4 { return warning-bar(); }
+        if tone == 5 { return danger-bar(); }
+        return info-bar();
+    }
+}
 
 // Sizes in logical pixels. The windows grow with the scale setting as a whole (the scale
 // factor of the window), so none of them is scaled here.
 export global Metrics {
+    out property <length> space-xs: 4px;
+    out property <length> space-sm: 8px;
+    out property <length> space-md: 12px;
+    out property <length> space-lg: 16px;
+    out property <length> space-xl: 20px;
+
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 10px;
+    out property <length> radius-pill: 10px;
+
+    // Preserved legacy tokens (used by pages.rs and existing dialogs).
     out property <length> gap: 8px;
-    out property <length> pad: 12px;
+    out property <length> pad: 14px;
     // The narrowest a request dialog (a question, a password, a choice) can be.
     out property <length> dialog-min-width: 420px;
     // The narrowest a form (settings, certificate request, installation) can be.
@@ -27,23 +222,33 @@ export global Metrics {
     out property <length> max-preferred-height: 560px;
 }
 
-// The colours of the states of text, in light and dark. A state is never told by colour alone:
-// the texts name it.
+// Type scale in logical pixels.
+export global Type {
+    out property <length> page-title: 20px;
+    out property <length> dialog-title: 16px;
+    out property <length> section: 14px;
+    out property <length> body: 13.5px;
+    out property <length> label: 13px;
+    out property <length> caption: 12px;
+}
+
+// The colours of the states of text, in light and dark. Delegates to `Theme` so all semantic
+// colors come from one token source. A state is never told by colour alone: the texts name it.
 export global Tone {
     public pure function error() -> color {
-        return Palette.color-scheme == ColorScheme.dark ? #ff8a80 : #c62828;
+        return Theme.danger-fg();
     }
     public pure function success() -> color {
-        return Palette.color-scheme == ColorScheme.dark ? #81c784 : #2e7d32;
+        return Theme.success-fg();
     }
     public pure function warning() -> color {
-        return Palette.color-scheme == ColorScheme.dark ? #ffb74d : #8a4b00;
+        return Theme.warning-fg();
     }
     public pure function link() -> color {
-        return Palette.color-scheme == ColorScheme.dark ? #8ab4f8 : #1a56c4;
+        return Theme.accent();
     }
     public pure function quiet() -> color {
-        return Palette.foreground.with-alpha(0.75);
+        return Theme.text-muted();
     }
 }
 
@@ -67,14 +272,17 @@ export global KeyScroll {
 
 // A window's title line.
 export component Heading inherits Text {
-    font-size: 20px;
+    font-size: Type.page-title;
     font-weight: 700;
+    color: Theme.text-primary();
     wrap: word-wrap;
 }
 
 // A section's or a block's title.
 export component Subheading inherits Text {
+    font-size: Type.dialog-title;
     font-weight: 700;
+    color: Theme.text-primary();
     wrap: word-wrap;
 }
 
@@ -83,59 +291,573 @@ export component Subheading inherits Text {
 // window scroll sideways or leave it; the texts of the program itself break at words.
 export component NameText inherits Text {
     wrap: char-wrap;
+    color: Theme.text-primary();
+}
+
+// Semantic status or action pill. Always pairs color with explicit text or glyph.
+// tone: 0=neutral/info, 1=accent/sign, 2=auth(teal), 3=success, 4=warning, 5=danger
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone: 0;
+    border-radius: Metrics.radius-pill;
+    border-width: 1px;
+    border-color: Theme.tone-border(root.tone);
+    background: Theme.tone-bg(root.tone);
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    HorizontalLayout {
+        padding-top: 2px;
+        padding-bottom: 2px;
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+
+        Text {
+            text: root.text;
+            font-size: Type.caption;
+            font-weight: 600;
+            color: Theme.tone-fg(root.tone);
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Crisp vector icons built from Path segments (zero font glyph dependency, sharp at 100%–200% DPI).
+export component CheckIcon inherits Path {
+    in property <color> stroke-color: Theme.success-fg();
+    width: 12px;
+    height: 12px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    stroke: root.stroke-color;
+    stroke-width: 1.75px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+    commands: "M 2 6.5 L 5 9.5 L 10 3";
+}
+
+export component CrossIcon inherits Path {
+    in property <color> stroke-color: Theme.danger-fg();
+    width: 12px;
+    height: 12px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    stroke: root.stroke-color;
+    stroke-width: 1.75px;
+    stroke-line-cap: round;
+    fill: transparent;
+    commands: "M 3 3 L 9 9 M 9 3 L 3 9";
+}
+
+export component ChevronIcon inherits Rectangle {
+    in property <bool> open;
+    in property <color> stroke-color: Theme.text-primary();
+    width: 12px;
+    height: 12px;
+
+    if !root.open: Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: root.stroke-color;
+        stroke-width: 1.75px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 4.5 2.5 L 8 6 L 4.5 9.5";
+    }
+
+    if root.open: Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: root.stroke-color;
+        stroke-width: 1.75px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.5 4.5 L 6 8 L 9.5 4.5";
+    }
+}
+
+// Elevated card container replacing heavy legacy GroupBox chrome.
+export component SurfaceCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <length> inner-pad: Metrics.space-md;
+    in property <length> inner-spacing: Metrics.space-sm;
+    // Optional leading inset semantic pill bar when >= 0 (0..=5); negative omits the bar.
+    in property <int> accent-tone: -1;
+    min-width: 0px;
+    background: Theme.card();
+    border-width: 1px;
+    border-color: Theme.border();
+    border-radius: Metrics.radius-md;
+    clip: true;
+
+    if root.accent-tone >= 0: Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 3px;
+        height: max(0px, parent.height - 8px);
+        border-radius: 1.5px;
+        background: Theme.tone-bar(root.accent-tone);
+    }
+
+    VerticalLayout {
+        min-width: 0px;
+        padding-top: root.inner-pad;
+        padding-bottom: root.inner-pad;
+        padding-left: root.inner-pad + (root.accent-tone >= 0 ? 5px : 0px);
+        padding-right: root.inner-pad;
+        spacing: root.inner-spacing;
+
+        if root.title != "" || root.subtitle != "": VerticalLayout {
+            min-width: 0px;
+            spacing: 2px;
+
+            if root.title != "": Text {
+                text: root.title;
+                font-size: Type.section;
+                font-weight: 700;
+                color: Theme.text-primary();
+                wrap: word-wrap;
+            }
+
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Type.caption;
+                color: Theme.text-secondary();
+                wrap: word-wrap;
+            }
+        }
+
+        @children
+    }
+}
+
+// Unified trust header for site and plugin request dialogs: who is asking and what action
+// will happen. Optional `@children` appear on the trailing edge (e.g. an info button).
+// action-tone: 0=info/neutral, 1=sign(indigo), 2=auth(teal), 3=success, 4=warning, 5=danger
+export component RequestBanner inherits Rectangle {
+    in property <string> requester-text;
+    in property <string> plugin-text;
+    in property <string> action-label;
+    in property <int> action-tone: 0;
+    in property <bool> compact: false;
+    out property <length> origin-height: origin-text.height;
+
+    min-width: 0px;
+    background: Theme.card-subtle();
+    border-width: 1px;
+    border-color: Theme.border();
+    border-radius: Metrics.radius-md;
+    clip: true;
+
+    Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 3px;
+        height: max(0px, parent.height - 8px);
+        border-radius: 1.5px;
+        background: Theme.tone-bar(root.action-tone);
+    }
+
+    HorizontalLayout {
+        min-width: 0px;
+        padding-top: root.compact ? 6px : 10px;
+        padding-bottom: root.compact ? 6px : 10px;
+        padding-left: root.compact ? 13px : 17px;
+        padding-right: root.compact ? 8px : 12px;
+        spacing: Metrics.space-sm;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: root.compact ? 4px : 6px;
+            alignment: center;
+
+            if root.action-label != "": HorizontalLayout {
+                alignment: start;
+                Badge {
+                    text: root.action-label;
+                    tone: root.action-tone;
+                }
+            }
+
+            origin-text := NameText {
+                text: root.requester-text;
+                font-size: root.compact ? Type.label : Type.body;
+                font-weight: 600;
+                color: Theme.text-primary();
+            }
+
+            if root.plugin-text != "": NameText {
+                text: root.plugin-text;
+                font-size: Type.caption;
+                color: Theme.text-secondary();
+            }
+        }
+
+        @children
+    }
+}
+
+// Accessible radio-style card for single-choice lists (StorageDialog, CsrDialog, etc.).
+// Tonal selection fill keeps secondary metadata and warning text legible when selected.
+export component SelectableCard inherits Rectangle {
+    in property <bool> selected;
+    in property <bool> item-enabled: true;
+    in property <int> item-index;
+    in property <int> item-count;
+    in property <string> label;
+    in property <string> description;
+    callback choose();
+
+    forward-focus: scope;
+    min-width: 0px;
+    min-height: max(36px, content.min-height);
+    border-radius: Metrics.radius-md;
+    border-width: scope.has-focus || root.selected ? 2px : 1px;
+    border-color: scope.has-focus ? Theme.focus-ring()
+        : root.selected ? Theme.accent-border()
+        : touch.has-hover && root.item-enabled ? Theme.border-strong()
+        : Theme.border();
+    background: !root.item-enabled ? Theme.card-subtle()
+        : root.selected ? Theme.accent-soft()
+        : touch.has-hover ? Theme.card-hover()
+        : Theme.card();
+
+    scope := FocusScope {
+        enabled: root.item-enabled;
+        accessible-role: list-item;
+        accessible-label: root.label;
+        accessible-description: root.description;
+        accessible-enabled: root.item-enabled;
+        accessible-item-selectable: root.item-enabled;
+        accessible-item-selected: root.selected;
+        accessible-item-index: root.item-index;
+        accessible-item-count: root.item-count;
+        accessible-action-default => {
+            if root.item-enabled {
+                root.choose();
+            }
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.choose();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.item-enabled;
+        mouse-cursor: root.item-enabled ? pointer : default;
+        clicked => {
+            scope.focus();
+            root.choose();
+        }
+    }
+
+    content := HorizontalLayout {
+        min-width: 0px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        // Leading 16x16 radio circle with filled inner dot when selected (non-color cue).
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: root.selected ? 2px : 1.5px;
+                border-color: !root.item-enabled ? Theme.border()
+                    : root.selected ? Theme.accent-border()
+                    : Theme.border-strong();
+                background: !root.item-enabled ? transparent : Theme.card();
+
+                if root.selected: Rectangle {
+                    x: 4px;
+                    y: 4px;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.accent-border();
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+            spacing: 2px;
+
+            if root.label != "": Text {
+                text: root.label;
+                font-size: Type.body;
+                font-weight: root.selected ? 700 : 500;
+                color: !root.item-enabled ? Theme.text-muted()
+                    : root.selected ? Theme.accent-text()
+                    : Theme.text-primary();
+                wrap: word-wrap;
+            }
+
+            if root.description != "": Text {
+                text: root.description;
+                font-size: Type.caption;
+                color: !root.item-enabled ? Theme.text-muted() : Theme.text-secondary();
+                wrap: word-wrap;
+            }
+
+            @children
+        }
+    }
+}
+
+// Inline non-scrolling notice banner (info, success, warning, or danger).
+// tone: 0=info, 1=sign/accent, 2=auth, 3=success, 4=warning, 5=danger
+export component Callout inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <int> tone: 0;
+    in property <bool> compact: false;
+
+    min-width: 0px;
+    background: Theme.tone-bg(root.tone);
+    border-width: 1px;
+    border-color: Theme.tone-border(root.tone);
+    border-radius: Metrics.radius-sm;
+    clip: true;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title == "" ? root.text : root.text == "" ? root.title : root.title + ". " + root.text;
+
+    Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 3px;
+        height: max(0px, parent.height - 8px);
+        border-radius: 1.5px;
+        background: Theme.tone-bar(root.tone);
+    }
+
+    VerticalLayout {
+        min-width: 0px;
+        padding-top: root.compact ? 6px : 8px;
+        padding-bottom: root.compact ? 6px : 8px;
+        padding-left: root.compact ? 13px : 15px;
+        padding-right: root.compact ? 8px : 10px;
+        spacing: 2px;
+
+        if root.title != "": Text {
+            text: root.title;
+            font-size: Type.label;
+            font-weight: 700;
+            color: Theme.tone-fg(root.tone);
+            wrap: word-wrap;
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            font-size: Type.label;
+            color: Theme.tone-fg(root.tone);
+            wrap: word-wrap;
+        }
+
+        @children
+    }
+}
+
+// Stable bottom chrome separating persistent window actions from scrolling content.
+export component FooterBar inherits Rectangle {
+    in property <bool> flat: false;
+    vertical-stretch: 0;
+    background: root.flat ? transparent : Theme.footer();
+
+    VerticalLayout {
+        spacing: 0px;
+        if !root.flat: Rectangle {
+            height: 1px;
+            background: Theme.border();
+        }
+
+        VerticalLayout {
+            padding-top: root.flat ? 0px : 10px;
+            padding-bottom: root.flat ? 0px : 10px;
+            padding-left: root.flat ? 0px : Metrics.pad;
+            padding-right: root.flat ? 0px : Metrics.pad;
+            @children
+        }
+    }
+}
+
+// Compact horizontal step progress indicator for multi-step flows (SigningPage, PluginsPage).
+export component StepBar inherits HorizontalLayout {
+    in property <[string]> labels;
+    in property <int> current;
+    spacing: 6px;
+    alignment: start;
+    vertical-stretch: 0;
+    min-width: 0px;
+
+    for label[i] in root.labels: HorizontalLayout {
+        spacing: 5px;
+        alignment: start;
+        min-width: 0px;
+        accessible-role: text;
+        accessible-label: (i + 1) + ". " + label;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                background: i < root.current ? Theme.success-bg()
+                    : i == root.current ? Theme.accent()
+                    : Theme.card-subtle();
+                border-width: 1px;
+                border-color: i < root.current ? Theme.success-border()
+                    : i == root.current ? Theme.accent()
+                    : Theme.border-strong();
+
+                if i < root.current: CheckIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 12px;
+                    height: 12px;
+                    stroke-color: Theme.success-fg();
+                }
+
+                if i >= root.current: Text {
+                    text: (i + 1);
+                    font-size: Type.caption;
+                    font-weight: 700;
+                    color: i == root.current ? Theme.on-accent() : Theme.text-muted();
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            min-width: 0px;
+            text: label;
+            font-size: Type.caption;
+            font-weight: i == root.current ? 700 : 500;
+            color: i < root.current ? Theme.success-fg()
+                : i == root.current ? Theme.text-primary()
+                : Theme.text-muted();
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if i + 1 < root.labels.length: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 12px;
+                height: 1px;
+                background: i < root.current ? Theme.success-border() : Theme.border();
+            }
+        }
+    }
 }
 
 // What a plugin says in its own words (its name, its label of an operation, an XPath it
-// fixed): in a frame of its own, under a caption that says whose words they are, apart from
-// the program's own lines. The installation window and the Plugins page of the tools window
-// draw it alike.
+// fixed): in a quarantined frame of its own, under a caption that says whose words they are,
+// apart from the program's own lines. The installation window and the Plugins page draw it alike.
 export component PluginFrame inherits Rectangle {
     in property <string> caption;
     in property <string> label;
     // More of the plugin's own text (its XPaths), in the same frame.
     in property <[string]> lines;
-    border-width: 2px;
-    border-color: Tone.warning();
-    border-radius: 4px;
-    background: Palette.alternate-background;
+    min-width: 0px;
+    border-width: 1px;
+    border-color: Theme.warning-border();
+    border-radius: Metrics.radius-sm;
+    background: Theme.warning-bg();
+    clip: true;
     accessible-role: groupbox;
     accessible-label: root.caption;
+
+    Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 3px;
+        height: max(0px, parent.height - 8px);
+        border-radius: 1.5px;
+        background: Theme.warning-bar();
+    }
+
     VerticalLayout {
-        padding: 6px;
+        min-width: 0px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        padding-left: 13px;
+        padding-right: 8px;
         spacing: 2px;
+
         Text {
             text: root.caption;
+            font-size: Type.caption;
+            font-weight: 600;
             wrap: word-wrap;
-            color: Tone.quiet();
+            color: Theme.warning-fg();
         }
 
         NameText {
             text: root.label;
             font-italic: true;
+            color: Theme.text-primary();
         }
 
         for text in root.lines: NameText {
             text: text;
             font-italic: true;
+            color: Theme.text-primary();
         }
     }
 }
 
 // A label above a field.
 export component FieldLabel inherits Text {
+    font-size: Type.label;
     font-weight: 600;
+    color: Theme.text-primary();
     wrap: word-wrap;
 }
 
 // An explanation under a control, quieter than the text around it but readable.
 export component Hint inherits Text {
-    color: Tone.quiet();
+    font-size: Type.caption;
+    color: Theme.text-muted();
     wrap: word-wrap;
 }
 
 // The error of a page's last action, next to the fields it concerns.
 export component ErrorText inherits Text {
-    color: Tone.error();
+    font-size: Type.label;
+    font-weight: 600;
+    color: Theme.danger-fg();
     wrap: word-wrap;
 }
 
@@ -146,8 +868,9 @@ export component StatusText inherits Text {
     // A question or a note, not an outcome: the text's own colour.
     in property <bool> neutral;
     wrap: word-wrap;
+    font-size: Type.label;
     font-weight: root.error ? 700 : 400;
-    color: root.neutral ? Palette.foreground : root.error ? Tone.error() : Tone.success();
+    color: root.neutral ? Theme.text-primary() : root.error ? Theme.danger-fg() : Theme.success-fg();
 }
 
 // The thin strip at the edge of a scrolling text that the keyboard can reach (Tab): while it
@@ -166,7 +889,7 @@ component ScrollKeys inherits FocusScope {
         reject
     }
     Rectangle {
-        background: root.has-focus ? Palette.accent-background : transparent;
+        background: root.has-focus ? Theme.focus-ring() : transparent;
     }
 }
 
@@ -184,16 +907,46 @@ export component StatusArea inherits Rectangle {
     // Whether the keyboard strip has the focus.
     out property <bool> strip-focused: strip.has-focus;
     vertical-stretch: 0;
-    min-height: min(body.preferred-height, 60px);
-    preferred-height: min(body.preferred-height, root.limit);
+    min-height: root.message == "" ? 0px : min(body.preferred-height, 60px);
+    preferred-height: root.message == "" ? 0px : min(body.preferred-height, root.limit);
+    border-radius: Metrics.radius-sm;
+    border-width: root.message == "" ? 0px : 1px;
+    border-color: root.message == "" ? transparent
+        : root.neutral ? Theme.border()
+        : root.error ? Theme.danger-border()
+        : Theme.success-border();
+    background: root.message == "" ? transparent
+        : root.neutral ? Theme.card-subtle()
+        : root.error ? Theme.danger-bg()
+        : Theme.success-bg();
+    clip: true;
+
+    // Leading inset semantic pill bar when a message is shown.
+    if root.message != "": Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 3px;
+        height: max(0px, parent.height - 8px);
+        border-radius: 1.5px;
+        background: root.neutral ? Theme.info-bar()
+            : root.error ? Theme.danger-bar()
+            : Theme.success-bar();
+    }
+
     // The keyboard reads it all: the strip at its edge is on the Tab ring, and the arrows,
     // PageUp/PageDown, Home and End scroll the text. Enter and Space do nothing here.
     sv := ScrollView {
-        width: parent.width;
+        x: root.message == "" ? 0px : 5px;
+        y: 0px;
+        width: max(0px, parent.width - (root.message == "" ? 0px : 5px));
         height: parent.height;
         content-width: self.visible-width;
         content-height: max(body.preferred-height, self.visible-height);
         body := VerticalLayout {
+            padding-top: root.message == "" ? 0px : 6px;
+            padding-bottom: root.message == "" ? 0px : 6px;
+            padding-left: root.message == "" ? 0px : 8px;
+            padding-right: root.message == "" ? 0px : 8px;
             StatusText {
                 text: root.message;
                 error: root.error;
@@ -231,6 +984,8 @@ export component BusyRow inherits HorizontalLayout {
 
     Text {
         text: root.label;
+        font-size: Type.body;
+        color: Theme.text-secondary();
         vertical-alignment: center;
         wrap: word-wrap;
     }
@@ -304,14 +1059,15 @@ export component LinkButton inherits Rectangle {
     callback clicked();
     forward-focus: scope;
     border-width: scope.has-focus ? 2px : 0px;
-    border-color: Palette.accent-background;
-    border-radius: 3px;
-    min-height: label.preferred-height + 4px;
+    border-color: Theme.focus-ring();
+    border-radius: Metrics.radius-sm;
+    background: touch.has-hover ? Theme.accent-soft() : transparent;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => {
         root.clicked();
     }
+
     scope := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Return || event.text == " " {
@@ -320,26 +1076,34 @@ export component LinkButton inherits Rectangle {
             }
             reject
         }
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                scope.focus();
-                root.clicked();
-            }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            scope.focus();
+            root.clicked();
         }
+    }
+
+    VerticalLayout {
+        padding-top: 2px;
+        padding-bottom: 3px;
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 1px;
 
         label := Text {
             text: root.text;
-            color: Tone.link();
+            color: Theme.accent();
             wrap: word-wrap;
             vertical-alignment: center;
         }
 
         // The underline that tells a link without colour.
         Rectangle {
-            y: parent.height - 2px;
             height: 1px;
-            background: Tone.link();
+            background: Theme.accent();
         }
     }
 }
@@ -350,6 +1114,9 @@ export component DialogScroll inherits Rectangle {
     vertical-stretch: 1;
     min-height: 0px;
     preferred-height: min(content.preferred-height, Metrics.max-preferred-height);
+    in property <length> content-pad: 0px;
+    in property <length> content-pad-right: root.content-pad;
+    in property <length> content-spacing: Metrics.gap;
     // How far the body is scrolled (zero or negative), and how much of it shows.
     in-out property <length> content-y <=> sv.content-y;
     out property <length> visible-height: sv.visible-height;
@@ -360,7 +1127,11 @@ export component DialogScroll inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(content.preferred-height, self.visible-height);
         content := VerticalLayout {
-            spacing: Metrics.gap;
+            padding-top: root.content-pad;
+            padding-bottom: root.content-pad;
+            padding-left: root.content-pad;
+            padding-right: root.content-pad-right;
+            spacing: root.content-spacing;
             alignment: start;
             @children
         }
@@ -400,15 +1171,65 @@ export component ActionBar inherits Rectangle {
 // The button that opens and closes a block that is out of the way until asked for (the rare
 // options); the block is `if <this>.open: …` beside it. The button is on the Tab ring and says
 // whether the block is open without relying on the arrow.
-export component Disclosure inherits Button {
+export component Disclosure inherits Rectangle {
     in property <string> title;
     in-out property <bool> open;
-    text: (root.open ? "▾ " : "▸ ") + root.title;
-    accessible-label: root.title;
-    accessible-expandable: true;
-    accessible-expanded: root.open;
-    clicked => {
-        root.open = !root.open;
+    forward-focus: scope;
+    border-radius: Metrics.radius-sm;
+    border-width: scope.has-focus ? 2px : 1px;
+    border-color: scope.has-focus ? Theme.focus-ring()
+        : touch.has-hover ? Theme.border-strong()
+        : Theme.border();
+    background: touch.has-hover ? Theme.card-hover() : Theme.card();
+
+    scope := FocusScope {
+        accessible-role: button;
+        accessible-label: root.title;
+        accessible-expandable: true;
+        accessible-expanded: root.open;
+        accessible-action-default => {
+            root.open = !root.open;
+        }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.open = !root.open;
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            scope.focus();
+            root.open = !root.open;
+        }
+    }
+
+    HorizontalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            ChevronIcon {
+                open: root.open;
+                stroke-color: Theme.text-primary();
+            }
+        }
+
+        Text {
+            text: root.title;
+            font-size: Type.label;
+            font-weight: 600;
+            color: Theme.text-primary();
+            vertical-alignment: center;
+        }
     }
 }
 
