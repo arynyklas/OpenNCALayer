@@ -17,6 +17,8 @@ pub struct PdfSignProfile {
     pub limits: PdfLimits,
     reserved_cms_bytes: usize,
     pub(crate) allowed: &'static [oncl_pki::key::SigAlg],
+    pub reason: Option<String>,
+    pub signer_name: Option<String>,
 }
 impl Default for PdfSignProfile {
     fn default() -> Self {
@@ -29,6 +31,8 @@ impl Default for PdfSignProfile {
                 oncl_pki::key::SigAlg::Gost2004,
                 oncl_pki::key::SigAlg::Gost2015_512,
             ],
+            reason: None,
+            signer_name: None,
         }
     }
 }
@@ -50,6 +54,14 @@ impl PdfSignProfile {
     }
     pub fn with_allowed_algorithms(mut self, allowed: &'static [oncl_pki::key::SigAlg]) -> Self {
         self.allowed = allowed;
+        self
+    }
+    pub fn with_reason(mut self, reason: impl Into<String>) -> Self {
+        self.reason = Some(reason.into());
+        self
+    }
+    pub fn with_signer_name(mut self, name: impl Into<String>) -> Self {
+        self.signer_name = Some(name.into());
         self
     }
 }
@@ -276,10 +288,39 @@ fn sign_impl(
     if !profile.allowed.contains(&signer.algorithm()) {
         return Err(PdfError::Unsupported("signer algorithm disallowed"));
     }
+    for meta in [profile.signer_name.as_deref(), profile.reason.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        if meta.len() > profile.limits.max_object_bytes {
+            return Err(PdfError::Limit(
+                "signature metadata exceeds signature object reader limit",
+            ));
+        }
+    }
+    let encoded_name = profile
+        .signer_name
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(encode_pdf_text_string);
+    let encoded_reason = profile
+        .reason
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(encode_pdf_text_string);
+    let extra_metadata = encoded_name
+        .as_ref()
+        .map_or(0usize, |b| b.len().saturating_add(7))
+        .saturating_add(
+            encoded_reason
+                .as_ref()
+                .map_or(0usize, |b| b.len().saturating_add(9)),
+        );
     if profile
         .reserved_cms_bytes
         .checked_mul(2)
         .and_then(|n| n.checked_add(512))
+        .and_then(|n| n.checked_add(extra_metadata))
         .is_none_or(|n| n > profile.limits.max_object_bytes)
     {
         return Err(PdfError::Limit(
@@ -336,7 +377,14 @@ fn sign_impl(
             )?
             .verdict
         };
-        if verdict != Verdict::Valid {
+        let offline_pades_ok = matches!(
+            pades,
+            Some((level, ades))
+                if level < oncl_pki::evidence::AdesLevel::Lt
+                    && ades.validation.policy
+                        == oncl_pki::validation::ValidationPolicy::OfflineReport
+        );
+        if verdict == Verdict::Invalid || (!offline_pades_ok && verdict != Verdict::Valid) {
             return Err(PdfError::Unsupported(
                 "all existing signatures and latest revision must validate before Add",
             ));
@@ -424,6 +472,14 @@ fn sign_impl(
     } else {
         output.append(format!("{signature_id} 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached").as_bytes())?;
     }
+    if let Some(name) = &encoded_name {
+        output.append(b" /Name ")?;
+        output.append(name)?;
+    }
+    if let Some(reason) = &encoded_reason {
+        output.append(b" /Reason ")?;
+        output.append(reason)?;
+    }
     output.reserve_contents(profile.reserved_cms_bytes)?;
     output.append(b" >>\nendobj\n")?;
     // Always use an 8-byte xref offset field: valid past ten decimal digits.
@@ -465,6 +521,44 @@ fn sign_impl(
     Ok(report)
 }
 
+/// Encodes a PDF text string (ISO 32000-1 §7.9.2.2): escaped ASCII literal string when
+/// printable ASCII (plus tab/CR/LF), or UTF-16BE hex string with BOM `<FEFF...>` otherwise.
+pub(crate) fn encode_pdf_text_string(text: &str) -> Vec<u8> {
+    if text
+        .bytes()
+        .all(|b| matches!(b, b'\t' | b'\n' | b'\r' | 0x20..=0x7E))
+    {
+        let mut out = Vec::with_capacity(text.len() + 2);
+        out.push(b'(');
+        for b in text.bytes() {
+            match b {
+                b'\\' | b'(' | b')' => {
+                    out.push(b'\\');
+                    out.push(b);
+                }
+                b'\n' => out.extend_from_slice(b"\\n"),
+                b'\r' => out.extend_from_slice(b"\\r"),
+                b'\t' => out.extend_from_slice(b"\\t"),
+                _ => out.push(b),
+            }
+        }
+        out.push(b')');
+        out
+    } else {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let mut out = Vec::with_capacity(6 + text.len() * 4);
+        out.extend_from_slice(b"<FEFF");
+        for unit in text.encode_utf16() {
+            for b in unit.to_be_bytes() {
+                out.push(HEX[(b >> 4) as usize]);
+                out.push(HEX[(b & 0x0F) as usize]);
+            }
+        }
+        out.push(b'>');
+        out
+    }
+}
+
 pub(crate) fn xref_entry(offset: u64, generation: u16) -> [u8; 11] {
     let mut row = [0; 11];
     row[0] = 1;
@@ -475,6 +569,68 @@ pub(crate) fn xref_entry(offset: u64, generation: u16) -> [u8; 11] {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn decode_text(encoded: &[u8]) -> String {
+        let mut raw = Vec::new();
+        let consumed = oncl_pki::io::decode_pdf_byte_string(encoded, &mut raw).unwrap();
+        assert_eq!(consumed, encoded.len());
+        if let Some(utf16) = raw.strip_prefix(&[0xFE, 0xFF]) {
+            let (pairs, rem) = utf16.as_chunks::<2>();
+            assert!(rem.is_empty());
+            let units: Vec<u16> = pairs.iter().map(|&c| u16::from_be_bytes(c)).collect();
+            String::from_utf16(&units).unwrap()
+        } else {
+            String::from_utf8(raw).unwrap()
+        }
+    }
+
+    #[test]
+    fn pdf_text_string_encodes_ascii_and_unicode() {
+        let ascii = r"Contract (v1) \ approved";
+        let encoded_ascii = encode_pdf_text_string(ascii);
+        assert_eq!(encoded_ascii, br"(Contract \(v1\) \\ approved)");
+        assert_eq!(decode_text(&encoded_ascii), ascii);
+
+        let kazakh_cyrillic = "Құжатқа қол қою / Подписание документа — ӘҒҚҢӨҰҮҺІ";
+        let encoded_unicode = encode_pdf_text_string(kazakh_cyrillic);
+        assert!(encoded_unicode.starts_with(b"<FEFF"));
+        assert!(encoded_unicode.ends_with(b">"));
+        assert_eq!(decode_text(&encoded_unicode), kazakh_cyrillic);
+    }
+
+    #[test]
+    fn pdf_text_string_handles_whitespace_controls_and_surrogate_pairs() {
+        // Tab, CR and LF stay in the ASCII literal branch with standard escapes.
+        let whitespace = "line1\tcol2\r\nline2";
+        let encoded_ws = encode_pdf_text_string(whitespace);
+        assert_eq!(encoded_ws, br"(line1\tcol2\r\nline2)");
+        assert_eq!(decode_text(&encoded_ws), whitespace);
+
+        // Control characters outside tab/CR/LF (NUL, SOH, DEL) must take the UTF-16BE hex path.
+        for control in ["a\0b", "\x01start", "end\x7F"] {
+            let encoded = encode_pdf_text_string(control);
+            assert!(
+                encoded.starts_with(b"<FEFF") && encoded.ends_with(b">"),
+                "expected UTF-16BE hex for {control:?}, got {encoded:?}"
+            );
+            assert_eq!(decode_text(&encoded), control);
+        }
+
+        // Astral-plane emoji require UTF-16 surrogate pairs in UTF-16BE hex.
+        let emoji = "Approved 🔏📄😀";
+        let encoded_emoji = encode_pdf_text_string(emoji);
+        assert!(encoded_emoji.starts_with(b"<FEFF"));
+        assert!(encoded_emoji.ends_with(b">"));
+        // 🔏 = U+1F50F -> D83D DD0F
+        assert!(
+            std::str::from_utf8(&encoded_emoji)
+                .unwrap()
+                .contains("D83DDD0F")
+        );
+        assert_eq!(decode_text(&encoded_emoji), emoji);
+    }
+
     #[test]
     // Offsets beyond ten decimal digits (about 9.3 GiB) are beyond the 1 GiB document
     // guarantee; u64 offset arithmetic still has to be correct.

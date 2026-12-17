@@ -202,8 +202,8 @@ fn insertion_container(
                 .filter(|n| crate::is_ds(*n, "Transforms"))
                 .flat_map(|transforms| transforms.children().filter(Node::is_element))
                 .any(|transform| {
-                    algorithm(transform)
-                        .is_ok_and(|uri| uri == "http://www.w3.org/TR/1999/REC-xpath-19991116")
+                    algorithm(transform).is_ok_and(|uri| uri == crate::XPATH_TRANSFORM)
+                        && signature_xpath_filter(transform).is_ok()
                 });
         let (target, missing, _) = resolve_reference_uri(document, reference, work, scope)?;
         if missing {
@@ -330,7 +330,7 @@ fn metadata_shape(
                             "enveloped transform parameters",
                         ));
                     }
-                } else if uri == "http://www.w3.org/TR/1999/REC-xpath-19991116" {
+                } else if uri == crate::XPATH_TRANSFORM {
                     signature_xpath_filter(transform)?;
                 } else if C14n::from_uri(uri).is_some() {
                     prefixes(transform)?;

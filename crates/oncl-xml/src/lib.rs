@@ -121,6 +121,7 @@ use roxmltree::{Document, Node, NodeId};
 const DSIG_NS: &str = "http://www.w3.org/2000/09/xmldsig#";
 const EXC_C14N_NS: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
 const ENVELOPED_SIGNATURE: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
+pub(crate) const XPATH_TRANSFORM: &str = "http://www.w3.org/TR/1999/REC-xpath-19991116";
 /// The namespace of XAdES 1.3.2 (ETSI EN 319 132-1).
 pub(crate) const XADES_NS: &str = "http://uri.etsi.org/01903/v1.3.2#";
 /// The `Type` of the reference to `xades:SignedProperties`.

@@ -3383,3 +3383,582 @@ fn generic_profile_skips_a_document_timestamp_but_not_a_disguised_signature() {
     );
     assert!(generic(&f, &sig_typed).is_err());
 }
+
+fn decode_pdf_text(bytes: &[u8]) -> String {
+    if let Some(utf16) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let (pairs, rem) = utf16.as_chunks::<2>();
+        assert!(rem.is_empty());
+        let units: Vec<u16> = pairs.iter().map(|&c| u16::from_be_bytes(c)).collect();
+        String::from_utf16(&units).unwrap()
+    } else {
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+}
+
+fn sign_with_profile(f: &Fixture, level: AdesLevel, profile: &PdfSignProfile) -> Vec<u8> {
+    let temp = tempfile::tempdir().unwrap();
+    let store = TemporaryStore::new(temp.path()).unwrap();
+    let http = MockTsa::new(f.tsa.clone()).with_gen_time(NOW);
+    let validation = ValidationContext {
+        policy: ValidationPolicy::StrictOnline,
+        now: NOW,
+        anchors: &f.anchors,
+        intermediates: &[],
+        http: &http,
+    };
+    let network = NetworkPolicy::only_endpoints([URL]).unwrap();
+    let mut tsa_profile = TsaProfile::kalkan_default();
+    tsa_profile.url = URL.into();
+    tsa_profile.method = TsaMethod::Post;
+    let tsa = TsaSpec::from(tsa_profile);
+    let certs = [f.doc.cert.clone(), f.tsa.cert.clone()];
+    let crls = [f.crl.as_slice()];
+    let services = AdesServices {
+        validation: &validation,
+        host_clock: None,
+        network: &network,
+        temporary: &store,
+        limits: EvidenceLimits {
+            max_items: 64,
+            max_bytes: 8 << 20,
+            max_item_bytes: 1 << 20,
+            max_crl_bytes: 8 << 20,
+            max_crl_item_bytes: 1 << 20,
+            max_total_bytes: 8 << 20,
+            max_chain_len: 8,
+            max_proofs: 16,
+            max_coverage_parts: 1024,
+            max_coverage_bytes: 10_737_418_240,
+        },
+        tsa: Some(&tsa),
+        material: ValidationMaterial {
+            certificates: &certs,
+            ocsp: &[],
+            crls: &crls,
+        },
+    };
+    let mut s = scope();
+    let mut output = store.stage(&mut s).unwrap();
+    let source = include_bytes!("fixtures/external-multipage.pdf");
+    ades::sign(
+        level,
+        Source::sequential(&mut Cursor::new(source.as_slice()), None),
+        profile,
+        &mut f.doc.clone(),
+        &services,
+        &mut output,
+        &s,
+    )
+    .unwrap();
+    let mut bytes = Vec::new();
+    output.copy_to(&mut bytes).unwrap();
+    let checked = ades::verify(
+        level,
+        Source::sequential(&mut Cursor::new(bytes.as_slice()), None),
+        &PdfLimits::default(),
+        &services,
+        &[SigAlg::RsaSha256],
+        &mut s,
+    )
+    .unwrap();
+    assert_eq!(checked.verdict, Verdict::Valid);
+    assert_eq!(checked.level(), Some(level));
+    bytes
+}
+
+#[test]
+fn reason_and_signer_name_ascii_and_cyrillic_roundtrip_and_verify() {
+    let f = Fixture::new();
+
+    // 1. ASCII with PDF literal-string escape characters
+    let ascii_reason = r"Approved (final) \ rev-1";
+    let ascii_name = "IVANOV IVAN (CEO)";
+    let ascii_profile = PdfSignProfile::default()
+        .with_reason(ascii_reason)
+        .with_signer_name(ascii_name);
+    let ascii_pdf = sign_with_profile(&f, AdesLevel::B, &ascii_profile);
+    let doc = lopdf::Document::load_mem(&ascii_pdf).unwrap();
+    let sig_dict = doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_dict().ok())
+        .find(|d| {
+            d.get(b"Type")
+                .is_ok_and(|t| t.as_name().is_ok_and(|n| n == b"Sig"))
+        })
+        .expect("signature dictionary present");
+    assert_eq!(
+        decode_pdf_text(sig_dict.get(b"Reason").unwrap().as_str().unwrap()),
+        ascii_reason
+    );
+    assert_eq!(
+        decode_pdf_text(sig_dict.get(b"Name").unwrap().as_str().unwrap()),
+        ascii_name
+    );
+    assert!(generic(&f, &ascii_pdf).is_ok());
+
+    // 2. Cyrillic + Kazakh UTF-16BE round-trip at LTA
+    let kz_reason = "Келісімшартқа қол қою / Подписание договора";
+    let kz_name = "ӘБДІРАХМАНОВ НҰРЛАН";
+    let kz_profile = PdfSignProfile::default()
+        .with_reason(kz_reason)
+        .with_signer_name(kz_name);
+    let kz_pdf = sign_with_profile(&f, AdesLevel::Lta, &kz_profile);
+    let doc = lopdf::Document::load_mem(&kz_pdf).unwrap();
+    let sig_dict = doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_dict().ok())
+        .find(|d| {
+            d.get(b"Type")
+                .is_ok_and(|t| t.as_name().is_ok_and(|n| n == b"Sig"))
+        })
+        .expect("signature dictionary present");
+    let raw_reason = sig_dict.get(b"Reason").unwrap().as_str().unwrap();
+    let raw_name = sig_dict.get(b"Name").unwrap().as_str().unwrap();
+    assert!(raw_reason.starts_with(&[0xFE, 0xFF]));
+    assert!(raw_name.starts_with(&[0xFE, 0xFF]));
+    assert_eq!(decode_pdf_text(raw_reason), kz_reason);
+    assert_eq!(decode_pdf_text(raw_name), kz_name);
+    assert!(generic(&f, &kz_pdf).is_ok());
+
+    // 3. Empty reason/name omitted
+    let empty_profile = PdfSignProfile::default()
+        .with_reason("")
+        .with_signer_name("");
+    let empty_pdf = sign_with_profile(&f, AdesLevel::B, &empty_profile);
+    let doc = lopdf::Document::load_mem(&empty_pdf).unwrap();
+    let sig_dict = doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_dict().ok())
+        .find(|d| {
+            d.get(b"Type")
+                .is_ok_and(|t| t.as_name().is_ok_and(|n| n == b"Sig"))
+        })
+        .expect("signature dictionary present");
+    assert!(sig_dict.get(b"Reason").is_err());
+    assert!(sig_dict.get(b"Name").is_err());
+
+    // 4. all_signature_cms extracts canonical DER CMS bytes
+    let cms_list = ades::all_signature_cms(
+        Source::seekable(
+            &mut Cursor::new(kz_pdf.as_slice()),
+            Some(kz_pdf.len() as u64),
+        ),
+        &PdfLimits::default(),
+        &mut scope(),
+    )
+    .unwrap();
+    assert_eq!(cms_list.len(), 1);
+    assert_eq!(cms_list[0].first(), Some(&0x30));
+    let report =
+        oncl_pki::cms::report(&cms_list[0], None, &oncl_pki::cms::ReportSpec::default()).unwrap();
+    assert!(report.signers[0].tsp.as_ref().unwrap().tsa_cert.is_some());
+}
+
+#[test]
+fn oversized_metadata_rejected_before_encoding() {
+    let f = Fixture::new();
+    let pdf = include_bytes!("fixtures/external-multipage.pdf");
+    let temp = tempfile::tempdir().unwrap();
+    let store = TemporaryStore::new(temp.path()).unwrap();
+    let mut s = scope();
+
+    let limits = PdfLimits {
+        max_object_bytes: 64 * 1024,
+        ..PdfLimits::default()
+    };
+    let huge = "Қ".repeat(limits.max_object_bytes); // 2 bytes/char -> 2x max_object_bytes
+
+    let mut with_reason = PdfSignProfile::default().with_reason(huge.clone());
+    with_reason.limits = limits.clone();
+    let mut with_name = PdfSignProfile::default().with_signer_name(huge);
+    with_name.limits = limits;
+
+    for profile in [with_reason, with_name] {
+        let mut output = store.stage(&mut s).unwrap();
+        let validation = ValidationContext {
+            policy: ValidationPolicy::OfflineReport,
+            now: NOW,
+            anchors: &f.anchors,
+            intermediates: &[],
+            http: &NoNetwork,
+        };
+        let services = oncl_pki::cms::stream::CmsSignServices::new(Some(&validation), Some(&store));
+        let mut signer = f.doc.clone();
+        let err = oncl_pdf::sign_source(
+            Source::sequential(&mut Cursor::new(pdf.as_slice()), Some(pdf.len() as u64)),
+            &profile,
+            &mut signer,
+            &services,
+            &mut output,
+            &s,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                oncl_pdf::PdfError::Limit(
+                    "signature metadata exceeds signature object reader limit"
+                )
+            ),
+            "unexpected error: {err:?}"
+        );
+    }
+}
+
+/// Builds a minimal incremental PDF revision carrying ONLY a `/Type /DocTimeStamp`
+/// (no document signature) on top of an unsigned PDF.
+fn doctimestamp_only_pdf(unsigned: &[u8], lta_sample: &[u8]) -> Vec<u8> {
+    let sample_doc = lopdf::Document::load_mem(lta_sample).unwrap();
+    let token = sample_doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_dict().ok())
+        .find(|d| {
+            d.get(b"Type")
+                .and_then(|t| t.as_name())
+                .is_ok_and(|n| n == b"DocTimeStamp")
+        })
+        .and_then(|d| d.get(b"Contents").ok())
+        .and_then(|c| c.as_str().ok())
+        .expect("LTA carries a DocTimeStamp")
+        .to_vec();
+    let doc = lopdf::Document::load_mem(unsigned).unwrap();
+    let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    let mut catalog = doc.get_object(root).unwrap().as_dict().unwrap().clone();
+    let form_id = doc.max_id + 1;
+    let field_id = doc.max_id + 2;
+    let ts_id = doc.max_id + 3;
+    catalog.set("AcroForm", lopdf::Object::Reference((form_id, 0)));
+    catalog.set("Version", lopdf::Object::Name(b"1.7".to_vec()));
+    let marker = unsigned
+        .windows(9)
+        .rposition(|b| b == b"startxref")
+        .unwrap()
+        + 9;
+    let previous: u64 = std::str::from_utf8(&unsigned[marker..])
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut out = unsigned.to_vec();
+    out.push(b'\n');
+    let mut offsets = Vec::new();
+    let mut write_obj = |out: &mut Vec<u8>, id: u32, body: &[u8]| {
+        offsets.push((id, out.len()));
+        out.extend_from_slice(format!("{id} 0 obj\n").as_bytes());
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    };
+    let mut cat_bytes = Vec::new();
+    encode_object(&lopdf::Object::Dictionary(catalog), &mut cat_bytes);
+    write_obj(&mut out, root.0, &cat_bytes);
+    write_obj(
+        &mut out,
+        form_id,
+        format!("<< /Fields [{field_id} 0 R] /SigFlags 3 >>").as_bytes(),
+    );
+    write_obj(
+        &mut out,
+        field_id,
+        format!("<< /FT /Sig /T (DocTSOnly) /V {ts_id} 0 R >>").as_bytes(),
+    );
+    let mut hex = String::with_capacity(token.len() * 2);
+    for b in &token {
+        hex.push_str(&format!("{b:02X}"));
+    }
+    offsets.push((ts_id, out.len()));
+    let ts_prefix = format!(
+        "{ts_id} 0 obj\n<< /Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter /ETSI.RFC3161 /ByteRange "
+    );
+    out.extend_from_slice(ts_prefix.as_bytes());
+    let br_pos = out.len();
+    let br_placeholder = "[0000000000 0000000000 0000000000 0000000000]";
+    out.extend_from_slice(br_placeholder.as_bytes());
+    out.extend_from_slice(b" /Contents ");
+    let contents_start = out.len();
+    out.push(b'<');
+    out.extend_from_slice(hex.as_bytes());
+    out.push(b'>');
+    let contents_end = out.len();
+    out.extend_from_slice(b" >>\nendobj\n");
+    let xref_offset = out.len();
+    out.extend_from_slice(b"xref\n");
+    offsets.sort_by_key(|(id, _)| *id);
+    for (id, off) in &offsets {
+        out.extend_from_slice(format!("{id} 1\n{off:010} 00000 n \n").as_bytes());
+    }
+    let size = ts_id + 1;
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {size} /Root {} {} R /Prev {previous} >>\nstartxref\n{xref_offset}\n%%EOF\n",
+            root.0, root.1
+        )
+        .as_bytes(),
+    );
+    let total_len = out.len();
+    let br = format!(
+        "[0 {contents_start} {contents_end} {}]",
+        total_len - contents_end
+    );
+    assert!(br.len() <= br_placeholder.len());
+    out[br_pos..br_pos + br.len()].copy_from_slice(br.as_bytes());
+    for byte in &mut out[br_pos + br.len()..br_pos + br_placeholder.len()] {
+        *byte = b' ';
+    }
+    out
+}
+
+#[test]
+fn all_signature_cms_unsigned_doctimestamp_only_and_multi_sig() {
+    let f = Fixture::new();
+    let unsigned = include_bytes!("fixtures/external-multipage.pdf");
+
+    // 1. Unsigned PDF -> Ok(vec![])
+    let empty = ades::all_signature_cms(
+        Source::seekable(
+            &mut Cursor::new(unsigned.as_slice()),
+            Some(unsigned.len() as u64),
+        ),
+        &PdfLimits::default(),
+        &mut scope(),
+    )
+    .unwrap();
+    assert!(empty.is_empty());
+
+    // 2. DocTimeStamp-only PDF -> Ok(vec![])
+    let (lta, _) = f.run(None, AdesLevel::Lta);
+    let ts_only = doctimestamp_only_pdf(unsigned, &lta);
+    let empty_ts = ades::all_signature_cms(
+        Source::seekable(
+            &mut Cursor::new(ts_only.as_slice()),
+            Some(ts_only.len() as u64),
+        ),
+        &PdfLimits::default(),
+        &mut scope(),
+    )
+    .unwrap();
+    assert!(empty_ts.is_empty());
+
+    // 3. Multi-signature PDF (two document signatures + DocTimeStamp from LTA) -> 2 DER CMS blobs
+    let (first_b, _) = f.run(None, AdesLevel::B);
+    let (second_lta, _) = f.run_from(None, AdesLevel::Lta, &first_b);
+    let all = ades::all_signature_cms(
+        Source::seekable(
+            &mut Cursor::new(second_lta.as_slice()),
+            Some(second_lta.len() as u64),
+        ),
+        &PdfLimits::default(),
+        &mut scope(),
+    )
+    .unwrap();
+    assert_eq!(all.len(), 2);
+    for cms in &all {
+        assert_eq!(cms.first(), Some(&0x30));
+        let report =
+            oncl_pki::cms::report(cms, None, &oncl_pki::cms::ReportSpec::default()).unwrap();
+        assert_eq!(report.signers.len(), 1);
+    }
+}
+
+struct FailingHttp;
+impl oncl_pki::http::HttpTransport for FailingHttp {
+    fn send(
+        &self,
+        _: &oncl_pki::http::HttpRequest<'_>,
+    ) -> Result<oncl_pki::http::HttpReply, oncl_pki::http::HttpError> {
+        Err(oncl_pki::http::HttpError::other(
+            "offline transport failure",
+        ))
+    }
+}
+
+#[test]
+fn offline_pades_b_and_t_signing_with_offline_report() {
+    let f = Fixture::new();
+    let pdf = include_bytes!("fixtures/external-multipage.pdf");
+    let temp = tempfile::tempdir().unwrap();
+    let store = TemporaryStore::new(temp.path()).unwrap();
+    let mut s = scope();
+
+    let empty_material = || ValidationMaterial {
+        certificates: &[],
+        ocsp: &[],
+        crls: &[],
+    };
+    let limits = EvidenceLimits {
+        max_items: 16,
+        max_bytes: 1 << 20,
+        max_item_bytes: 1 << 20,
+        max_crl_bytes: 1 << 20,
+        max_crl_item_bytes: 1 << 20,
+        max_total_bytes: 2 << 20,
+        max_chain_len: 8,
+        max_proofs: 8,
+        max_coverage_parts: 64,
+        max_coverage_bytes: 1 << 26,
+    };
+    let deny_all = NetworkPolicy::deny_all();
+    let offline_ctx = ValidationContext {
+        policy: ValidationPolicy::OfflineReport,
+        now: NOW,
+        anchors: &f.anchors,
+        intermediates: &[],
+        http: &FailingHttp,
+    };
+    let offline_services = AdesServices {
+        validation: &offline_ctx,
+        network: &deny_all,
+        temporary: &store,
+        limits,
+        tsa: None,
+        material: empty_material(),
+        host_clock: None,
+    };
+
+    // 1. Offline PAdES-B signing succeeds with FailingHttp and empty ValidationMaterial.
+    let mut out1 = store.stage(&mut s).unwrap();
+    let mut signer = f.doc.clone();
+    ades::sign(
+        AdesLevel::B,
+        Source::sequential(&mut Cursor::new(pdf.as_slice()), Some(pdf.len() as u64)),
+        &PdfSignProfile::default(),
+        &mut signer,
+        &offline_services,
+        &mut out1,
+        &s,
+    )
+    .expect("offline PAdES-B sign");
+    let mut signed_b = Vec::new();
+    out1.copy_to(&mut signed_b).unwrap();
+
+    // 2. Co-signing that PAdES-B PDF offline also succeeds and yields 2 CMS blobs.
+    let mut out2 = store.stage(&mut s).unwrap();
+    ades::sign(
+        AdesLevel::B,
+        Source::sequential(
+            &mut Cursor::new(signed_b.as_slice()),
+            Some(signed_b.len() as u64),
+        ),
+        &PdfSignProfile::default(),
+        &mut signer,
+        &offline_services,
+        &mut out2,
+        &s,
+    )
+    .expect("offline PAdES-B co-sign");
+    let mut signed_b2 = Vec::new();
+    out2.copy_to(&mut signed_b2).unwrap();
+    let blobs = ades::all_signature_cms(
+        Source::seekable(
+            &mut Cursor::new(signed_b2.as_slice()),
+            Some(signed_b2.len() as u64),
+        ),
+        &PdfLimits::default(),
+        &mut s,
+    )
+    .unwrap();
+    assert_eq!(blobs.len(), 2);
+
+    // 3. Offline PAdES-T signing with MockTsa (no OCSP/CRL) succeeds under OfflineReport.
+    let tsa_http = MockTsa::new(f.tsa.clone()).with_gen_time(NOW);
+    let mut tsa_profile = TsaProfile::kalkan_default();
+    tsa_profile.url = URL.into();
+    tsa_profile.method = TsaMethod::Post;
+    let tsa_spec = TsaSpec::from(tsa_profile);
+    let tsa_ctx = ValidationContext {
+        policy: ValidationPolicy::OfflineReport,
+        now: NOW,
+        anchors: &f.anchors,
+        intermediates: &[],
+        http: &tsa_http,
+    };
+    let tsa_network = NetworkPolicy::only_endpoints([URL]).unwrap();
+    let tsa_services = AdesServices {
+        validation: &tsa_ctx,
+        network: &tsa_network,
+        temporary: &store,
+        limits,
+        tsa: Some(&tsa_spec),
+        material: empty_material(),
+        host_clock: None,
+    };
+    let mut out_t = store.stage(&mut s).unwrap();
+    ades::sign(
+        AdesLevel::T,
+        Source::sequential(&mut Cursor::new(pdf.as_slice()), Some(pdf.len() as u64)),
+        &PdfSignProfile::default(),
+        &mut signer,
+        &tsa_services,
+        &mut out_t,
+        &s,
+    )
+    .expect("offline PAdES-T sign");
+
+    // 4. Invalid trust anchor STILL fails under OfflineReport (Verdict::Invalid rejected).
+    let empty_anchors = CaSet::new(vec![]);
+    let untrusted_ctx = ValidationContext {
+        policy: ValidationPolicy::OfflineReport,
+        now: NOW,
+        anchors: &empty_anchors,
+        intermediates: &[],
+        http: &FailingHttp,
+    };
+    let untrusted_services = AdesServices {
+        validation: &untrusted_ctx,
+        network: &deny_all,
+        temporary: &store,
+        limits,
+        tsa: None,
+        material: empty_material(),
+        host_clock: None,
+    };
+    let mut out_bad = store.stage(&mut s).unwrap();
+    assert!(
+        ades::sign(
+            AdesLevel::B,
+            Source::sequential(&mut Cursor::new(pdf.as_slice()), Some(pdf.len() as u64)),
+            &PdfSignProfile::default(),
+            &mut signer,
+            &untrusted_services,
+            &mut out_bad,
+            &s,
+        )
+        .is_err()
+    );
+
+    // 5. StrictOnline remains strict: FailingHttp with no revocation material still fails.
+    let strict_ctx = ValidationContext {
+        policy: ValidationPolicy::StrictOnline,
+        now: NOW,
+        anchors: &f.anchors,
+        intermediates: &[],
+        http: &FailingHttp,
+    };
+    let strict_services = AdesServices {
+        validation: &strict_ctx,
+        network: &deny_all,
+        temporary: &store,
+        limits,
+        tsa: None,
+        material: empty_material(),
+        host_clock: None,
+    };
+    let mut out_strict = store.stage(&mut s).unwrap();
+    assert!(
+        ades::sign(
+            AdesLevel::B,
+            Source::sequential(&mut Cursor::new(pdf.as_slice()), Some(pdf.len() as u64)),
+            &PdfSignProfile::default(),
+            &mut signer,
+            &strict_services,
+            &mut out_strict,
+            &s,
+        )
+        .is_err()
+    );
+}

@@ -35,6 +35,7 @@ pub struct XmlSignProfile<'a> {
     pub signed_info_c14n: C14n,
     pub canonicalization: C14nProfile,
     pub enveloped: bool,
+    pub multi_signable: bool,
     pub allowed_signature_algorithms: &'static [SigAlg],
     pub max_metadata_bytes: usize,
     pub max_work: u64,
@@ -55,6 +56,7 @@ impl Default for XmlSignProfile<'_> {
             signed_info_c14n: C14n::Exclusive,
             canonicalization: C14nProfile::Standard,
             enveloped: true,
+            multi_signable: false,
             allowed_signature_algorithms: &[
                 SigAlg::RsaSha256,
                 SigAlg::Gost2004,
@@ -67,6 +69,16 @@ impl Default for XmlSignProfile<'_> {
             base64_line_breaks: None,
             evidence_limits: None,
         }
+    }
+}
+impl XmlSignProfile<'_> {
+    /// Emit the XMLDSig XPath 1.0 `not(ancestor-or-self::ds:Signature)` transform on an
+    /// enveloped whole-document signature so later signatures can be appended without
+    /// invalidating this signature's digest.
+    #[must_use]
+    pub fn with_multi_signable(mut self, enabled: bool) -> Self {
+        self.multi_signable = enabled;
+        self
     }
 }
 #[derive(Debug)]
@@ -502,22 +514,23 @@ pub fn prepare_source<'a>(
     } else {
         XmlDocument::index(input, &profile.xml, store, scope)?
     };
-    let mut signature_count = 0;
+    let mut signature_regions = Vec::new();
     {
         let mut events = document.events();
         while let Some(event) = events.next_event()? {
-            if event.kind == XmlEventKind::Start
+            if event.kind == XmlEventKind::End
                 && event.name.as_ref().is_some_and(|n| {
                     n.namespace() == Some(crate::DSIG_NS) && n.local() == "Signature"
                 })
             {
-                signature_count += 1;
+                if profile.mode == XmlSignMode::Create {
+                    return Err(invalid("Create cannot replace existing XML signatures"));
+                }
+                signature_regions.push(event.region);
             }
         }
     }
-    if profile.mode == XmlSignMode::Create && signature_count != 0 {
-        return Err(invalid("Create cannot replace existing XML signatures"));
-    }
+    let signature_count = signature_regions.len();
     if let Some(id) = profile.signature_id
         && (id.is_empty()
             || id.len() > profile.xml.max_id_bytes
@@ -579,13 +592,18 @@ pub fn prepare_source<'a>(
     } else {
         C14n::Inclusive
     };
+    let exclude_all_signatures = profile.multi_signable && profile.enveloped && target.is_none();
     document.canonical_append(
         Options {
             target,
             method,
             profile: profile.canonicalization,
             prefixes: &[],
-            excluded: &[],
+            excluded: if exclude_all_signatures {
+                &signature_regions
+            } else {
+                &[]
+            },
             metadata_limit: None,
         },
         &mut canonical_reference,
@@ -661,7 +679,11 @@ impl PreparedXmlSign<'_> {
             .map_or_else(String::new, |id| format!("#{}", percent_id(id)));
         let mut transforms = Vec::new();
         if profile.enveloped {
-            transforms.push(crate::ENVELOPED_SIGNATURE)
+            if profile.multi_signable && profile.target.is_none() {
+                transforms.push(crate::XPATH_TRANSFORM);
+            } else {
+                transforms.push(crate::ENVELOPED_SIGNATURE);
+            }
         }
         transforms.push(profile.reference_c14n.uri());
         let template = crate::Template {
@@ -1097,7 +1119,16 @@ impl Template<'_> {
         }
         write!(s, ">{n}<ds:Transforms>{n}")?;
         for transform in transforms {
-            write!(s, "<ds:Transform Algorithm=\"{transform}\"/>{n}")?;
+            if *transform == crate::XPATH_TRANSFORM {
+                write!(
+                    s,
+                    "<ds:Transform Algorithm=\"{transform}\">{n}\
+                    <ds:XPath xmlns:ds=\"{DSIG_NS}\">not(ancestor-or-self::ds:Signature)</ds:XPath>{n}\
+                    </ds:Transform>{n}"
+                )?;
+            } else {
+                write!(s, "<ds:Transform Algorithm=\"{transform}\"/>{n}")?;
+            }
         }
         write!(
             s,

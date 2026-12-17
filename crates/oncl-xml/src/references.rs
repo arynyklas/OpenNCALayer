@@ -1165,10 +1165,7 @@ impl ReferenceVerifier<'_> {
                         return Err(invalid("enveloped transform parameters"));
                     }
                     enveloped = true;
-                } else if uri == "http://www.w3.org/TR/1999/REC-xpath-19991116"
-                    && !canonical_seen
-                    && !xpath_filter
-                {
+                } else if uri == crate::XPATH_TRANSFORM && !canonical_seen && !xpath_filter {
                     signature_xpath_filter(transform)?;
                     xpath_filter = true;
                 } else if let Some(canonical) = C14n::from_uri(uri).filter(|_| !canonical_seen) {

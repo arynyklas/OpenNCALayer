@@ -24,7 +24,7 @@ use oncl_pki::{
     },
     key::{DigestSigner, HashAlg, SigAlg},
     resource::{IO_CHUNK_BYTES, ProcessingError, ResourceScope},
-    validation::Verdict,
+    validation::{CheckStatus, ValidationPolicy, ValidationReason, Verdict},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -935,6 +935,50 @@ pub(crate) fn verify_frozen(
         scope,
     )
 }
+/// For `ValidationPolicy::OfflineReport` with `required < AdesLevel::Lt`, derives the
+/// achieved baseline level (`B` or `T`) when cryptographic, chain, validity, key-usage
+/// and profile checks all passed and only revocation status is `Unavailable`.
+fn offline_achieved_level(signature: &PdfSignature) -> Option<AdesLevel> {
+    if signature.validation.verdict == Verdict::Invalid || signature.validation.signers.is_empty() {
+        return None;
+    }
+    let mut achieved = AdesLevel::T;
+    for signer in &signature.validation.signers {
+        if signer.signature != CheckStatus::Passed
+            || signer.chain != CheckStatus::Passed
+            || signer.validity != CheckStatus::Passed
+            || signer.key_usage != CheckStatus::Passed
+            || !matches!(
+                signer.revocation,
+                CheckStatus::Passed | CheckStatus::Unavailable
+            )
+            || signer.reasons.iter().any(|reason| {
+                matches!(
+                    reason,
+                    ValidationReason::Signature(_)
+                        | ValidationReason::Format(_)
+                        | ValidationReason::Profile(_)
+                )
+            })
+        {
+            return None;
+        }
+        let signer_level = match signer.timestamp {
+            CheckStatus::Passed => AdesLevel::T,
+            CheckStatus::Unavailable
+                if signer
+                    .reasons
+                    .contains(&ValidationReason::TimestampRevocationUnavailable) =>
+            {
+                AdesLevel::T
+            }
+            CheckStatus::NotApplicable => AdesLevel::B,
+            CheckStatus::Unavailable | CheckStatus::Failed => return None,
+        };
+        achieved = achieved.min(signer_level);
+    }
+    Some(achieved)
+}
 fn verify_output(
     required: AdesLevel,
     output: &mut StagedArtifact,
@@ -944,9 +988,11 @@ fn verify_output(
     scope: &ResourceScope,
 ) -> Result<PadesReport> {
     let mut operation = scope.shared_view();
+    let offline_ok =
+        services.validation.policy == ValidationPolicy::OfflineReport && required < AdesLevel::Lt;
     PdfSignatureOutput::with_snapshot(output, scope, |view| {
         let report = verify_view(required, view, limits, services, allowed, &mut operation)?;
-        if report.verdict != Verdict::Valid {
+        if report.verdict == Verdict::Invalid || (!offline_ok && report.verdict != Verdict::Valid) {
             return Err(PdfError::Unsupported(
                 "final PAdES evidence did not validate",
             ));
@@ -975,12 +1021,16 @@ fn verify_new_signature(
         .signatures()
         .iter()
         .zip(report.signature_levels())
-        .filter(|(signature, _)| signature.byte_range.signed_end() == appended_end)
-        .map(|(_, level)| *level);
-    let (Some(achieved), None) = (appended.next(), appended.next()) else {
+        .filter(|(signature, _)| signature.byte_range.signed_end() == appended_end);
+    let (Some((signature, &achieved)), None) = (appended.next(), appended.next()) else {
         return Err(PdfError::Malformed("appended signature identity"));
     };
-    if achieved.is_none_or(|level| level < required) {
+    let effective = achieved.or_else(|| {
+        (services.validation.policy == ValidationPolicy::OfflineReport && required < AdesLevel::Lt)
+            .then(|| offline_achieved_level(signature))
+            .flatten()
+    });
+    if effective.is_none_or(|level| level < required) {
         return Err(PdfError::Unsupported(
             "new PAdES signature did not reach the requested level",
         ));
@@ -1591,4 +1641,61 @@ fn augment(
         append_timestamp(output, limits, services, scope)?;
     }
     Ok(())
+}
+
+/// Extracts the canonical DER CMS bytes of every document signature in a PDF.
+///
+/// Parses revisions under PAdES rules (`pades = true`), excludes `/Type /DocTimeStamp`
+/// entries, and returns canonical DER CMS blobs for all document signatures in revision
+/// order (an empty `Vec` for an unsigned PDF or one containing only document timestamps).
+/// Each extracted CMS blob is reserved against `scope` memory before copying. Requires a
+/// seekable [`Source`].
+pub fn all_signature_cms(
+    input: Source<'_>,
+    limits: &PdfLimits,
+    scope: &mut ResourceScope,
+) -> Result<Vec<Vec<u8>>> {
+    let mut doc = PdfDocument::open(input, limits, scope)?;
+    let mut seen = BTreeSet::new();
+    let mut candidates = Vec::new();
+    for revision in 0..doc.revisions.len() {
+        for candidate in doc.signature_candidates(revision, &seen, true, false)? {
+            if candidate.permission_transform {
+                return Err(PdfError::Unsupported("signature permission transform"));
+            }
+            if seen.insert(candidate.range.values()) {
+                candidates.push(candidate);
+            }
+            if candidates.len() > limits.max_signatures {
+                return Err(PdfError::Limit("signature count"));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut _reservations = Vec::new();
+    for candidate in candidates.into_iter().filter(|c| !c.document_timestamp) {
+        doc.work = doc
+            .work
+            .checked_add(candidate.contents.len)
+            .ok_or(PdfError::Limit("signature metadata work"))?;
+        if doc.work > doc.limits.max_read_work {
+            return Err(PdfError::Limit("signature metadata work"));
+        }
+        let len = usize::try_from(candidate.contents.len)
+            .map_err(|_| PdfError::Limit("Contents token"))?;
+        let token = doc
+            .input
+            .read_at(candidate.contents.offset, len, doc.scope)?;
+        let mut decoded = Vec::new();
+        let consumed = oncl_pki::io::decode_pdf_byte_string(&token, &mut decoded)
+            .map_err(|_| PdfError::Malformed("physical signature Contents"))?;
+        if consumed != token.len() {
+            return Err(PdfError::Malformed("physical signature Contents"));
+        }
+        let der = oncl_pki::io::padded_der_sequence(&decoded)?;
+        let reservation = doc.scope.reserve_memory(der.len() as u64)?;
+        _reservations.push(reservation);
+        out.push(der.to_vec());
+    }
+    Ok(out)
 }
