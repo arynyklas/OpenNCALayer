@@ -80,6 +80,35 @@ const LOOP_START_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often it checks meanwhile.
 const LOOP_START_POLL: Duration = Duration::from_millis(20);
 
+/// macOS: the application lives in the menu bar only. It has no Dock icon and no application
+/// menu and is not in the app switcher (`NSApplicationActivationPolicyAccessory`); its windows
+/// still open and take the keyboard focus. Call it on the main thread before anything else
+/// of Slint, and only with a tray icon: without one the user would have nothing to click.
+/// Elsewhere it does nothing (the Windows and Linux tray apps have no taskbar button already).
+///
+/// # Errors
+///
+/// Slint's platform was chosen already, or the windowing system cannot start (a panic of the
+/// windowing libraries included); the caller carries on with the default (a Dock icon).
+pub fn run_as_menu_bar_app() -> Result<(), PlatformError> {
+    #[cfg(target_os = "macos")]
+    {
+        use slint::winit_030::winit::event_loop::EventLoop;
+        use slint::winit_030::winit::platform::macos::{
+            ActivationPolicy, EventLoopBuilderExtMacOS,
+        };
+        catching_panics(|| {
+            let mut event_loop = EventLoop::with_user_event();
+            event_loop.with_activation_policy(ActivationPolicy::Accessory);
+            slint::BackendSelector::new()
+                .with_winit_event_loop_builder(event_loop)
+                .select()
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    Ok(())
+}
+
 /// Runs the dialogs' event loop on the calling thread, which must be the main thread,
 /// until [`quit`]. Closing the last dialog does not end it.
 ///

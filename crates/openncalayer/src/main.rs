@@ -392,6 +392,11 @@ fn run(allow_no_wss: bool, with_tray: bool, show_tools: bool) -> ExitCode {
     };
     let (wss, listeners) = Wss::new(daemon.paths.tls(), listen_port(), opened, !allow_no_wss);
     let status = TrayStatus::new(locale, wss.off());
+    // macOS: in the menu bar only, no Dock icon. Here, before the first use of Slint, and not
+    // earlier: a run that `prepare_run` ends (a second copy, a broken setup) starts no AppKit.
+    if with_tray && let Err(e) = oncl_ui::run_as_menu_bar_app() {
+        tracing::warn!(error = %e, "cannot run as a menu bar app: the Dock icon stays");
+    }
     let tray = if with_tray {
         start_tray(
             locale,

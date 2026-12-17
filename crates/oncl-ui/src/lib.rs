@@ -42,7 +42,10 @@ pub use install_plugin::{
     INSTALL_DELAY, InstallPluginRequest, InstalledVersion, RequestKind, ask_install_plugin,
 };
 pub use plugins_view::{PluginActionError, PluginsServices, PluginsView, refresh_plugins_window};
-pub use prompter::{SlintPrompter, quit, run_event_loop, run_on_event_loop, when_event_loop_runs};
+pub use prompter::{
+    SlintPrompter, quit, run_as_menu_bar_app, run_event_loop, run_on_event_loop,
+    when_event_loop_runs,
+};
 pub use settings_view::SettingsServices;
 pub use signing::runner::{ConsentGuard, ExtraTrust, desktop_engine};
 pub use stop_original::{StopOriginal, Stopped, ask_stop_original};

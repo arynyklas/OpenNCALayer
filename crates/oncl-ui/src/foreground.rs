@@ -1,21 +1,68 @@
-//! Windows: a dialog that was just shown takes the foreground and the keyboard focus, and the
-//! scale chosen in the settings ([`crate::scale`]).
+//! A dialog that was just shown takes the foreground and the keyboard focus (Windows, macOS),
+//! and the scale chosen in the settings ([`crate::scale`]).
 //!
 //! Windows' foreground lock lets a background process put a window on top but not activate
-//! it. Without this, the first dialog after the daemon starts stays inactive and the
-//! password the user types goes to the browser.
+//! it. On macOS a menu-bar app ([`crate::run_as_menu_bar_app`]) is not activated when it
+//! shows a window. Without this, the first dialog after the daemon starts stays inactive and
+//! the password the user types goes to the browser.
 
 use slint::ComponentHandle;
 
 /// Puts `ui`, just shown, at the scale chosen in the settings, and brings it to the foreground
-/// with the keyboard focus once its window exists; logs a warning if Windows refuses. The
-/// foreground is Windows' alone: other systems only get the scale.
+/// with the keyboard focus once its window exists; logs a warning if Windows refuses. Linux
+/// only gets the scale: the window manager decides there.
 pub(crate) fn take<C: ComponentHandle + 'static>(ui: &C) {
     crate::scale::track(ui);
     #[cfg(windows)]
     win::take(ui.as_weak(), win::ATTEMPTS);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    mac::take(ui.as_weak(), mac::ATTEMPTS);
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = ui;
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::{ComponentHandle, Timer, Weak};
+    use std::time::Duration;
+
+    /// How many times to look for the window before giving up: a second, which a window
+    /// coming back from the Dock (an animation) needs.
+    pub(super) const ATTEMPTS: u32 = 40;
+    /// Pause between looks.
+    const RETRY: Duration = Duration::from_millis(25);
+
+    /// Activates the application and makes `ui`'s window the key window once it exists
+    /// (winit's `focus_window`: `activateIgnoringOtherApps` and `makeKeyAndOrderFront`). A
+    /// window minimized to the Dock is restored first and focused at a later look, once it is
+    /// back: `focus_window` leaves a minimized window where it is, and Slint's `show` of a
+    /// window it counts as visible does nothing.
+    pub(super) fn take<C: ComponentHandle + 'static>(ui: Weak<C>, left: u32) {
+        let focused = {
+            let Some(dialog) = ui.upgrade() else {
+                return;
+            };
+            if !dialog.window().is_visible() {
+                // Answered or closed meanwhile.
+                return;
+            }
+            dialog.window().with_winit_window(|w| {
+                if w.is_minimized() == Some(true) {
+                    w.set_minimized(false);
+                    false
+                } else {
+                    w.focus_window();
+                    true
+                }
+            })
+        };
+        match focused {
+            Some(true) => {}
+            _ if left > 0 => Timer::single_shot(RETRY, move || take(ui, left - 1)),
+            _ => tracing::warn!("cannot find the dialog window to give it the keyboard focus"),
+        }
+    }
 }
 
 #[cfg(windows)]

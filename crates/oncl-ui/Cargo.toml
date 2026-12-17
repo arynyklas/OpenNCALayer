@@ -57,6 +57,14 @@ windows-sys = { workspace = true, features = [
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Notifications through the Notification Center, as any app sends them (not `osascript`), and
+# their clicks.
+block2.workspace = true
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-user-notifications.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni.workspace = true
 # Desktop notifications (`org.freedesktop.Notifications`); ksni's own zbus.
