@@ -115,6 +115,12 @@ minisign = "0.10.0"
 multer = { version = "=3.1.0", git = "https://github.com/arynyklas/multer", rev = "70ed48587dd730bbeb5b55ec2617cae11760f9d0", default-features = false }
 # PE and ELF reading only: in xtask (`check-imports`, the glibc floor of the Linux packages)
 # and oncl-testkit (export tables of the Windows 7 app-local DLLs).
+# macOS only, in oncl-ui: Notification Center notifications (`UNUserNotificationCenter`). The objc2 family is in the lock file already through
+# tray-icon and winit.
+objc2 = { version = "0.6.2", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSDictionary", "NSError", "NSString"] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+block2 = { version = "0.6.2", default-features = false, features = ["std"] }
 object = { version = "0.40.0", default-features = false, features = ["read_core", "pe", "elf", "std"] }
 pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
 pkcs8 = { version = "0.11.0", features = ["alloc"] }

@@ -4,6 +4,8 @@
 
 #[cfg(windows)]
 use super::balloon::Balloons;
+#[cfg(target_os = "macos")]
+use super::notification_center::NotificationCenter;
 use super::{
     IconKind, MenuRow, Notification, PRODUCT, TrayCommand, TrayError, TrayModel, TrayState, deliver,
 };
@@ -25,6 +27,9 @@ struct Shared {
     /// The icon's balloons.
     #[cfg(windows)]
     balloons: Option<Balloons>,
+    /// The Notification Center, or why there is none (made with the icon).
+    #[cfg(target_os = "macos")]
+    notifications: Result<NotificationCenter, TrayError>,
 }
 
 impl Tray {
@@ -43,6 +48,8 @@ impl Tray {
             icon: None,
             #[cfg(windows)]
             balloons: None,
+            #[cfg(target_os = "macos")]
+            notifications: Err(TrayError("the event loop has not started".to_owned())),
         }));
         #[cfg(windows)]
         {
@@ -62,6 +69,11 @@ impl Tray {
                 let Some(shared) = weak.upgrade() else {
                     return;
                 };
+                // Like the status item, once the application runs.
+                shared.borrow_mut().notifications = NotificationCenter::new();
+                if let Err(e) = &shared.borrow().notifications {
+                    tracing::warn!(error = %e, "notifications are only logged");
+                }
                 let built = build(&shared.borrow().model);
                 match built {
                     Ok(icon) => shared.borrow_mut().icon = Some(icon),
@@ -72,7 +84,7 @@ impl Tray {
         Ok(Tray { shared })
     }
 
-    /// Shows `notification` next to the icon (Windows) or as a macOS notification.
+    /// Shows `notification` next to the icon.
     #[cfg(windows)]
     pub(super) fn notify(&self, notification: Notification) -> Result<(), TrayError> {
         match &self.shared.borrow().balloons {
@@ -81,27 +93,13 @@ impl Tray {
         }
     }
 
-    /// Shows `notification` as a macOS notification (`osascript`), which only informs.
+    /// Shows `notification` through the Notification Center.
     #[cfg(target_os = "macos")]
     pub(super) fn notify(&self, notification: Notification) -> Result<(), TrayError> {
-        let script = format!(
-            "display notification {} with title {}",
-            applescript_string(&notification.body),
-            applescript_string(&notification.title)
-        );
-        let mut child = std::process::Command::new("/usr/bin/osascript")
-            .arg("-e")
-            .arg(script)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| TrayError(format!("osascript: {e}")))?;
-        std::thread::Builder::new()
-            .name("osascript".into())
-            .spawn(move || child.wait())
-            .map(drop)
-            .map_err(|e| TrayError(format!("osascript: {e}")))
+        match &self.shared.borrow().notifications {
+            Ok(center) => center.show(notification),
+            Err(e) => Err(TrayError(e.0.clone())),
+        }
     }
 
     pub(super) fn set_state(&self, state: TrayState) {
@@ -179,20 +177,4 @@ fn icon_of(kind: IconKind) -> Result<Icon, TrayError> {
 
 fn tray_error(e: tray_icon::Error) -> TrayError {
     TrayError(format!("tray icon: {e}"))
-}
-
-/// `text` as an AppleScript string literal.
-#[cfg(any(target_os = "macos", test))]
-fn applescript_string(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn applescript_strings_are_quoted() {
-        assert_eq!(applescript_string(r#"a "b" \c"#), r#""a \"b\" \\c""#);
-    }
 }
