@@ -21,6 +21,17 @@ pub(crate) const STORAGES: [&str; 9] = [
     "ABCloudServiceStore",
 ];
 
+/// Default `allowedStorages` of `PKIExtras.sign` when `args.allowedStorages` is omitted
+/// (or not an array): `PKIExtras.obtainAllStorages()` in `knca_applet` 0.5.1 excludes `JKS`.
+pub(crate) fn default_sign_storages() -> Vec<String> {
+    STORAGES
+        .iter()
+        .copied()
+        .filter(|&name| name != "JKS")
+        .map(str::to_owned)
+        .collect()
+}
+
 /// `optString("locale", "kk")`: Kazakh without one, `kk` and `ru` in any case, anything
 /// else English (Java's `new Locale(…)` lower-cases the language).
 pub(crate) fn locale(args: &Map<String, Value>) -> Locale {

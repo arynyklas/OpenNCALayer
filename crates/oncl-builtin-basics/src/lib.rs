@@ -1,7 +1,8 @@
 //! The `kz.gov.pki.knca.basics` module, built into the core as a WebAssembly module:
-//! `CommonInvoker` over the classes `PKIExtras` (`sign`: cms with NCA time-stamps, raw, and
-//! enveloped XMLDSig) and `PKIEssentials` (`generateCsr`: new keys in PKCS#12 key files and
-//! their requests; `importCertificate`: certificates installed next to those keys).
+//! `CommonInvoker` over the classes `PKIExtras` (`sign`: cms with NCA time-stamps, raw,
+//! enveloped XMLDSig, and AdES CAdES/XAdES/PAdES) and `PKIEssentials` (`generateCsr`: new
+//! keys in PKCS#12 key files and their requests; `importCertificate`: certificates installed
+//! next to those keys).
 //!
 //! The module reads the requests, in the original's order and with its error texts, and
 //! writes the replies; the core shows the windows, checks the keys offered (against
@@ -17,8 +18,9 @@ mod sign;
 mod guest;
 
 use oncl_pdk::abi::{
-    CertInfo, CmsOutcome, CsrChoice, CsrDialogArgs, FlowArgs, HostResult, ImportChoice,
-    ImportDialogArgs, InstallCertArgs, InstalledCert, NewKey, NewKeyArgs, SignCmsExArgs,
+    CertInfo, CmsOutcome, CsrChoice, CsrDialogArgs, DataSignAdesArgs, FlowArgs, HostResult,
+    ImportChoice, ImportDialogArgs, InstallCertArgs, InstalledCert, NewKey, NewKeyArgs,
+    SignCmsExArgs,
 };
 use oncl_pdk::invoker::Failure;
 use oncl_pdk::invoker::java::{self, BadRequest, InvokeOptions, NlClass, NlMethod};
@@ -62,6 +64,10 @@ pub trait Core {
     /// `xml` (or the document a marker stands for) with an enveloped signature of the whole
     /// document: the document, or the marker of the document the core keeps.
     fn sign_xml(&self, key: &Self::Key, xml: &[u8]) -> HostResult<Vec<u8>>;
+    /// AdES baseline signing (CAdES, XAdES, PAdES) at level B/T/LT/LTA over `args.data`
+    /// (raw bytes or a marker of data the core keeps): the signed output (Base64 DER for
+    /// CAdES, UTF-8 XML for XAdES, Base64 PDF for PAdES), or its marker.
+    fn sign_ades(&self, key: &Self::Key, args: DataSignAdesArgs) -> HostResult<String>;
     /// The `generateCsr` window.
     fn dialog_csr(&self, args: &CsrDialogArgs) -> HostResult<Option<CsrChoice>>;
     /// The `importCertificate` window.

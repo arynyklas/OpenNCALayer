@@ -1,9 +1,9 @@
 //! The module's exports and the core it asks, on `wasm32`.
 
 use oncl_pdk::abi::{
-    CertInfo, CmsOutcome, CsrChoice, CsrDialogArgs, ErrorCode, FlowArgs, HostResult, ImportChoice,
-    ImportDialogArgs, InstallCertArgs, InstalledCert, NewKey, NewKeyArgs, SignCmsExArgs,
-    SignRawArgs,
+    CertInfo, CmsOutcome, CsrChoice, CsrDialogArgs, DataSignAdesArgs, ErrorCode, FlowArgs,
+    HostResult, ImportChoice, ImportDialogArgs, InstallCertArgs, InstalledCert, NewKey, NewKeyArgs,
+    SignCmsExArgs, SignRawArgs,
 };
 use oncl_pdk::data::{self, DataDecoded, DataDecoding, DataSignXmlArgs};
 use oncl_pdk::keys::{self, Key};
@@ -96,6 +96,13 @@ impl crate::Core for Host {
             output: None,
         })
         .map(String::into_bytes)
+    }
+
+    fn sign_ades(&self, key: &Key, args: DataSignAdesArgs) -> HostResult<String> {
+        data::sign_ades(&DataSignAdesArgs {
+            handle: key.handle(),
+            ..args
+        })
     }
 
     fn dialog_csr(&self, args: &CsrDialogArgs) -> HostResult<Option<CsrChoice>> {

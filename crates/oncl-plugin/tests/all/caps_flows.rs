@@ -894,18 +894,20 @@ fn causes_cover_every_variant() {
     );
     let distinct: BTreeSet<&str> = causes.iter().copied().collect();
     let all: BTreeSet<&str> = abi::cause::ALL.iter().copied().collect();
-    // `file_choose_kind`'s, and the key files' (`caps_keystore.rs`).
-    let produced_by_files: BTreeSet<&str> = [abi::cause::FILE_UNKNOWN_KIND]
+    // `file_choose_kind`'s, the key files' (`caps_keystore.rs`), and AdES signing's
+    // (`caps/ades.rs`).
+    let produced_elsewhere: BTreeSet<&str> = [abi::cause::FILE_UNKNOWN_KIND]
         .into_iter()
         .chain(abi::cause::KEYSTORE)
         .chain([
             abi::cause::KEYSTORE_FOLDER_REFUSED,
             abi::cause::KEYSTORE_FOLDER_MISSING,
         ])
+        .chain(abi::cause::ADES)
         .collect();
     assert_eq!(
         distinct
-            .union(&produced_by_files)
+            .union(&produced_elsewhere)
             .copied()
             .collect::<BTreeSet<_>>(),
         all

@@ -319,6 +319,7 @@ fn keeps_data(import: &Import) -> bool {
             | Import::DataSignRaw
             | Import::DataStamp
             | Import::DataPageRead
+            | Import::DataSignAdes
     )
 }
 

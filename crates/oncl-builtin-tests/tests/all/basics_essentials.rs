@@ -23,11 +23,9 @@ use oncl_pki_testing::{TestCertSpec, issue_cert};
 use oncl_protocol::{AddInfo, Module};
 use oncl_testkit::{read, synthetic};
 use serde_json::{Value, json};
-use std::cell::RefCell;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 use tempfile::TempDir;
 use x509_cert::ext::Extension;
 use x509_cert::ext::pkix::{ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectKeyIdentifier};
@@ -893,43 +891,10 @@ fn at_most_sixteen_certificates_per_import() {
     assert_eq!(read(&file), before);
 }
 
-thread_local! {
-    /// Formatted log lines of events on this thread.
-    static THREAD_LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Writes into [`THREAD_LOG`] of the writing thread.
-struct ThreadLog;
-
-impl io::Write for ThreadLog {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        THREAD_LOG.with(|log| log.borrow_mut().extend_from_slice(buf));
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// Every event of this test binary, at every level, goes to the emitting thread's
-/// [`THREAD_LOG`]. A process-wide subscriber: a scoped one (`with_default`) misses events
-/// while other tests register the same callsites in parallel.
-fn capture_logs() {
-    static INSTALL: Once = Once::new();
-    INSTALL.call_once(|| {
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(|| ThreadLog)
-            .finish();
-        tracing::subscriber::set_global_default(subscriber).unwrap();
-    });
-}
-
 #[test]
 fn passwords_and_folders_stay_out_of_the_log() {
     const SECRET_DEFAULT: &str = "PageDefault987";
-    capture_logs();
+    crate::capture_logs();
     let dir = tempfile::tempdir().unwrap();
     let (b, _) = basics(vec![csr_step(dir.path())]);
     let mut args = csr_args(json!([gost2015()]));
@@ -944,7 +909,7 @@ fn passwords_and_folders_stay_out_of_the_log() {
     let r = essentials(&b, "importCertificate", args);
     assert_eq!(r["status"], true, "{r}");
 
-    let log = THREAD_LOG.with(|log| String::from_utf8(log.borrow().clone()).unwrap());
+    let log = crate::thread_log();
     assert!(log.contains("generateCsr"), "the flow logs: {log}");
     assert!(log.contains("importCertificate"), "the flow logs: {log}");
     for secret in [

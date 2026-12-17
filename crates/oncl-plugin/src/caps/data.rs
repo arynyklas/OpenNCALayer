@@ -28,8 +28,8 @@ use crate::host::HostState;
 use oncl_pdk::abi::{
     Bytes, CmsContent, CmsOutcome, DATA_KEPT_LARGE, DATA_KEPT_MIN, DATA_KEPT_SHORT_MIN,
     DATA_KEPT_STRING_MIN, DataDecodeArgs, DataDecoded, DataDecoding, DataEncodeArgs, DataEncoding,
-    DataRef, DataSignXmlArgs, HostResult, PagePathArgs, PageRead, SignCmsExArgs, SignRawArgs,
-    StampArgs, StampOutcome,
+    DataRef, DataSignAdesArgs, DataSignXmlArgs, HostResult, PagePathArgs, PageRead, SignCmsExArgs,
+    SignRawArgs, StampArgs, StampOutcome,
 };
 use oncl_pki::cms::Content;
 use oncl_protocol::orgjson::{quote, quoted_len};
@@ -520,6 +520,28 @@ pub(crate) fn data_page_read(state: &mut HostState, args: PagePathArgs) -> HostR
         }
         other => Ok(other),
     }
+}
+
+/// `data_sign_ades`: AdES baseline signing (CAdES, XAdES, PAdES) at level B/T/LT/LTA over
+/// raw bytes or a marker of this call, keeping the signed output and returning its marker.
+pub(crate) fn data_sign_ades(state: &mut HostState, args: DataSignAdesArgs) -> HostResult<String> {
+    let mut data = state
+        .call
+        .data
+        .take()
+        .ok_or_else(|| invalid("the call keeps no data"))?;
+    let signed = data
+        .resolve(&args.data)
+        .and_then(|bytes| super::ades::sign_ades(state, &args, bytes));
+    let outcome = match signed {
+        Ok(output) => {
+            let kept = data.keep(output);
+            over_limit_drops(state, kept)
+        }
+        Err(e) => Err(e),
+    };
+    state.call.data = Some(data);
+    outcome
 }
 
 #[cfg(test)]

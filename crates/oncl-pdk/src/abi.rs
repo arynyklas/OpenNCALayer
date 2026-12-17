@@ -321,6 +321,40 @@ pub mod cause {
     pub const KEYSTORE_FOLDER_REFUSED: &str = "keystore.folder.refused";
     /// A folder that is not an existing folder named by an absolute path.
     pub const KEYSTORE_FOLDER_MISSING: &str = "keystore.folder.missing";
+    /// AdES: unknown or unsupported cryptographic algorithm (`UNKNOWN_ALGORITHM`).
+    pub const ADES_UNKNOWN_ALGORITHM: &str = "ades.unknown_algorithm";
+    /// AdES: invalid parameter (`INVALID_PARAMETER`).
+    pub const ADES_INVALID_PARAMETER: &str = "ades.invalid_parameter";
+    /// AdES: unsupported operation (`UNSUPPORTED_OPERATION`).
+    pub const ADES_UNSUPPORTED_OPERATION: &str = "ades.unsupported_operation";
+    /// AdES: document format failure (`FORMAT_FAILURE`).
+    pub const ADES_FORMAT_FAILURE: &str = "ades.format_failure";
+    /// AdES: CMS/CAdES processing failure (`CMS_FAILED`).
+    pub const ADES_CMS_FAILED: &str = "ades.cms_failed";
+    /// AdES: XML/XAdES processing failure (`XML_FAILED`).
+    pub const ADES_XML_FAILED: &str = "ades.xml_failed";
+    /// AdES: cryptographic signing failure (`SIGNING_FAILED`).
+    pub const ADES_SIGNING_FAILED: &str = "ades.signing_failed";
+    /// AdES: time-stamping failure (`TIMESTAMP_FAILED`).
+    pub const ADES_TIMESTAMP_FAILED: &str = "ades.timestamp_failed";
+    /// AdES: certificate chain construction failure (`CHAIN_BUILD_FAILED`).
+    pub const ADES_CHAIN_BUILD_FAILED: &str = "ades.chain_build_failed";
+    /// AdES: required revocation data is missing (`REVOCATION_DATA_MISSING`).
+    pub const ADES_REVOCATION_DATA_MISSING: &str = "ades.revocation_data_missing";
+    /// AdES: document is already signed and co-signing was not requested (`ALREADY_SIGNED`).
+    pub const ADES_ALREADY_SIGNED: &str = "ades.already_signed";
+    /// AdES: existing XML signature does not permit additional signatures (`NOT_MULTI_SIGNABLE`).
+    pub const ADES_NOT_MULTI_SIGNABLE: &str = "ades.not_multi_signable";
+    /// AdES: CRL retrieval or verification failed (`CRL_FAILED`).
+    pub const ADES_CRL_FAILED: &str = "ades.crl_failed";
+    /// AdES: OCSP retrieval or verification failed (`OCSP_FAILED`).
+    pub const ADES_OCSP_FAILED: &str = "ades.ocsp_failed";
+    /// AdES: keystore or key handle error (`KEYSTORE_ERROR`).
+    pub const ADES_KEYSTORE_ERROR: &str = "ades.keystore_error";
+    /// AdES: I/O error (`IO_ERROR`).
+    pub const ADES_IO_ERROR: &str = "ades.io_error";
+    /// AdES: validation failed (`VALIDATION_FAILED`).
+    pub const ADES_VALIDATION_FAILED: &str = "ades.validation_failed";
 
     /// The steps of `keystore_new_key`. Its failure's cause is the step, `.` and the
     /// key file failure's variant: `keystore.generate.unknown_algorithm`,
@@ -350,6 +384,27 @@ pub mod cause {
         KEYSTORE_MALFORMED,
         KEYSTORE_IO,
         KEYSTORE_PKCS12,
+    ];
+
+    /// The AdES signing failures, `ades.<variant>`.
+    pub const ADES: [&str; 17] = [
+        ADES_UNKNOWN_ALGORITHM,
+        ADES_INVALID_PARAMETER,
+        ADES_UNSUPPORTED_OPERATION,
+        ADES_FORMAT_FAILURE,
+        ADES_CMS_FAILED,
+        ADES_XML_FAILED,
+        ADES_SIGNING_FAILED,
+        ADES_TIMESTAMP_FAILED,
+        ADES_CHAIN_BUILD_FAILED,
+        ADES_REVOCATION_DATA_MISSING,
+        ADES_ALREADY_SIGNED,
+        ADES_NOT_MULTI_SIGNABLE,
+        ADES_CRL_FAILED,
+        ADES_OCSP_FAILED,
+        ADES_KEYSTORE_ERROR,
+        ADES_IO_ERROR,
+        ADES_VALIDATION_FAILED,
     ];
 
     /// Every cause but the steps of `keystore_new_key` ([`NEW_KEY_STEPS`]).
@@ -411,6 +466,23 @@ pub mod cause {
         KEYSTORE_PKCS12,
         KEYSTORE_FOLDER_REFUSED,
         KEYSTORE_FOLDER_MISSING,
+        ADES_UNKNOWN_ALGORITHM,
+        ADES_INVALID_PARAMETER,
+        ADES_UNSUPPORTED_OPERATION,
+        ADES_FORMAT_FAILURE,
+        ADES_CMS_FAILED,
+        ADES_XML_FAILED,
+        ADES_SIGNING_FAILED,
+        ADES_TIMESTAMP_FAILED,
+        ADES_CHAIN_BUILD_FAILED,
+        ADES_REVOCATION_DATA_MISSING,
+        ADES_ALREADY_SIGNED,
+        ADES_NOT_MULTI_SIGNABLE,
+        ADES_CRL_FAILED,
+        ADES_OCSP_FAILED,
+        ADES_KEYSTORE_ERROR,
+        ADES_IO_ERROR,
+        ADES_VALIDATION_FAILED,
     ];
 
     /// Whether `cause` is one the core names: one of [`ALL`], or a step of
@@ -637,11 +709,15 @@ pub enum Import {
     /// `data_page_read`: [`PagePathArgs`] → [`PageRead`]: `page_file_read`, the contents
     /// kept (its marker in `data`).
     DataPageRead,
+    /// `data_sign_ades`: [`DataSignAdesArgs`] → `String`: AdES baseline signing (CAdES,
+    /// XAdES, PAdES) at level B/T/LT/LTA over data the core keeps, the signed output kept
+    /// and its marker returned.
+    DataSignAdes,
 }
 
 impl Import {
     /// Every host function.
-    pub const ALL: [Import; 71] = [
+    pub const ALL: [Import; 72] = [
         Import::Log,
         Import::Now,
         Import::Random,
@@ -713,6 +789,7 @@ impl Import {
         Import::DataSignRaw,
         Import::DataStamp,
         Import::DataPageRead,
+        Import::DataSignAdes,
     ];
 
     /// Its import name in [`IMPORT_MODULE`].
@@ -789,6 +866,7 @@ impl Import {
             Import::DataSignRaw => "data_sign_raw",
             Import::DataStamp => "data_stamp",
             Import::DataPageRead => "data_page_read",
+            Import::DataSignAdes => "data_sign_ades",
         }
     }
 
@@ -861,7 +939,8 @@ impl Import {
             | Import::DataSignXml
             | Import::DataSignRaw
             | Import::DataStamp
-            | Import::DataPageRead => Some(Capability::Builtin),
+            | Import::DataPageRead
+            | Import::DataSignAdes => Some(Capability::Builtin),
         }
     }
 
@@ -944,6 +1023,8 @@ impl Import {
             | Import::DataSignRaw
             | Import::DataStamp
             | Import::DataPageRead => "0.1.0-alpha.5",
+            // AdES signing in `kz.gov.pki.knca.basics`.
+            Import::DataSignAdes => "0.1.3-beta.3",
         };
         semver::Version::parse(version).expect("a valid version")
     }
@@ -2523,6 +2604,75 @@ pub struct DataSignXmlArgs {
     pub output: Option<XmlOutput>,
 }
 
+/// The AdES signature format of [`DataSignAdesArgs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdesFormat {
+    /// CAdES (CMS Advanced Electronic Signatures).
+    Cades,
+    /// XAdES (XML Advanced Electronic Signatures).
+    Xades,
+    /// PAdES (PDF Advanced Electronic Signatures).
+    Pades,
+}
+
+/// The AdES baseline conformance level of [`DataSignAdesArgs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdesLevel {
+    /// Baseline B.
+    B,
+    /// Baseline T (with signature time-stamp).
+    T,
+    /// Baseline LT (with long-term validation data).
+    Lt,
+    /// Baseline LTA (with archive time-stamp).
+    Lta,
+}
+
+/// Visible stamp placement hint for PAdES signing in [`DataSignAdesArgs`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdesPlacement {
+    /// Add a new signature page.
+    #[default]
+    NewPage,
+    /// Place on the last page when unsigned (or show an invisible-signatures notice on
+    /// already-signed PDFs), falling back to an invisible signature — never adds a new page.
+    LastPage,
+    /// Force placement on the last page.
+    LastPageForced,
+}
+
+/// `data_sign_ades`: AdES baseline signing (CAdES, XAdES, PAdES) at level B/T/LT/LTA
+/// over raw bytes or a call-data marker of the current call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataSignAdesArgs {
+    /// The key.
+    pub handle: u32,
+    /// The signature format (`cades`, `xades`, `pades`).
+    pub format: AdesFormat,
+    /// The baseline conformance level (`b`, `t`, `lt`, `lta`).
+    pub level: AdesLevel,
+    /// The document bytes, or a call-data marker of the current call.
+    pub data: Bytes,
+    /// For [`AdesFormat::Cades`]: `true` = detached, `false` = enveloping.
+    #[serde(default)]
+    pub detached: bool,
+    /// For [`AdesFormat::Xades`]: whether multiple signatures are allowed.
+    #[serde(default)]
+    pub multi_signable: bool,
+    /// For [`AdesFormat::Pades`]: optional signing reason (`/Reason`).
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// For [`AdesFormat::Pades`]: visible stamp placement hint.
+    #[serde(default)]
+    pub placement: AdesPlacement,
+    /// For [`AdesFormat::Pades`]: optional visible stamp logo image bytes.
+    #[serde(default)]
+    pub logo: Option<Bytes>,
+}
+
 /// The outcome of `page_file_read`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -3077,4 +3227,92 @@ pub struct IdCardHolder {
     pub iin: String,
     /// The full name, as the card writes it.
     pub full_name: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_sign_ades_args_cbor_roundtrip_and_defaults() {
+        let full = DataSignAdesArgs {
+            handle: 7,
+            format: AdesFormat::Pades,
+            level: AdesLevel::Lta,
+            data: Bytes::from(b"%PDF-1.7".to_vec()),
+            detached: true,
+            multi_signable: true,
+            reason: Some("Contract approval".into()),
+            placement: AdesPlacement::LastPageForced,
+            logo: Some(Bytes::from(vec![0x89, b'P', b'N', b'G'])),
+        };
+        let encoded = encode(&full);
+        let decoded: DataSignAdesArgs = decode(&encoded).unwrap();
+        assert_eq!(decoded, full);
+
+        // Omitted #[serde(default)] fields must decode to their defaults.
+        #[derive(Serialize)]
+        struct MinimalAdesArgs {
+            handle: u32,
+            format: AdesFormat,
+            level: AdesLevel,
+            data: Bytes,
+        }
+        let minimal = MinimalAdesArgs {
+            handle: 42,
+            format: AdesFormat::Xades,
+            level: AdesLevel::B,
+            data: Bytes::from(b"<doc/>".to_vec()),
+        };
+        let minimal_bytes = encode(&minimal);
+        let decoded_minimal: DataSignAdesArgs = decode(&minimal_bytes).unwrap();
+        assert_eq!(
+            decoded_minimal,
+            DataSignAdesArgs {
+                handle: 42,
+                format: AdesFormat::Xades,
+                level: AdesLevel::B,
+                data: Bytes::from(b"<doc/>".to_vec()),
+                detached: false,
+                multi_signable: false,
+                reason: None,
+                placement: AdesPlacement::NewPage,
+                logo: None,
+            }
+        );
+    }
+
+    #[test]
+    fn ades_enums_cbor_roundtrip_and_wire_names() {
+        for (value, wire) in [
+            (AdesFormat::Cades, "cades"),
+            (AdesFormat::Xades, "xades"),
+            (AdesFormat::Pades, "pades"),
+        ] {
+            let bytes = encode(&value);
+            assert_eq!(decode::<String>(&bytes).unwrap(), wire);
+            assert_eq!(decode::<AdesFormat>(&bytes).unwrap(), value);
+        }
+
+        for (value, wire) in [
+            (AdesLevel::B, "b"),
+            (AdesLevel::T, "t"),
+            (AdesLevel::Lt, "lt"),
+            (AdesLevel::Lta, "lta"),
+        ] {
+            let bytes = encode(&value);
+            assert_eq!(decode::<String>(&bytes).unwrap(), wire);
+            assert_eq!(decode::<AdesLevel>(&bytes).unwrap(), value);
+        }
+
+        for (value, wire) in [
+            (AdesPlacement::NewPage, "new_page"),
+            (AdesPlacement::LastPage, "last_page"),
+            (AdesPlacement::LastPageForced, "last_page_forced"),
+        ] {
+            let bytes = encode(&value);
+            assert_eq!(decode::<String>(&bytes).unwrap(), wire);
+            assert_eq!(decode::<AdesPlacement>(&bytes).unwrap(), value);
+        }
+    }
 }

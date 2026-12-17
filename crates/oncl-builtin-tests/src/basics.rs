@@ -3,6 +3,7 @@
 use crate::Lazy;
 use oncl_flows::{OcspCache, Prompter, RecentPathStore};
 use oncl_pki::http::HttpTransport;
+use oncl_pki::pkix::CaSet;
 use oncl_pki::tsp::TsaProfile;
 use oncl_plugin::HostServices;
 use oncl_protocol::{AddInfo, Module, Reply};
@@ -20,6 +21,7 @@ struct Settings {
     clock: Option<fn() -> OffsetDateTime>,
     ocsp_cache: Option<Arc<OcspCache>>,
     tokens: Option<Arc<Tokens>>,
+    cas: Option<Arc<CaSet>>,
 }
 
 /// The `kz.gov.pki.knca.basics` module, configured as the daemon configures it.
@@ -41,6 +43,7 @@ impl Basics {
             clock: None,
             ocsp_cache: None,
             tokens: None,
+            cas: None,
         }))
     }
 
@@ -71,6 +74,13 @@ impl Basics {
         self.0.settings().tokens = Some(tokens);
         self
     }
+
+    /// The same module trusting the CA certificates of `cas`.
+    #[must_use]
+    pub fn with_cas(mut self, cas: Arc<CaSet>) -> Self {
+        self.0.settings().cas = Some(cas);
+        self
+    }
 }
 
 fn build(s: Settings) -> Box<dyn Module> {
@@ -88,6 +98,9 @@ fn build(s: Settings) -> Box<dyn Module> {
     }
     if let Some(c) = s.ocsp_cache {
         services.ocsp_cache = c;
+    }
+    if let Some(cas) = s.cas {
+        services.cas = cas;
     }
     crate::guest(MODULE_NAME, services, None)
 }

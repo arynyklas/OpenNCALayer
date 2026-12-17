@@ -830,3 +830,29 @@ en = "a"
         })
     );
 }
+
+#[test]
+fn data_sign_ades_requires_builtin_capability() {
+    let args = abi::encode(&abi::DataSignAdesArgs {
+        handle: 1,
+        format: abi::AdesFormat::Cades,
+        level: abi::AdesLevel::B,
+        data: abi::Bytes::from(b"test".to_vec()),
+        detached: false,
+        multi_signable: false,
+        reason: None,
+        placement: abi::AdesPlacement::NewPage,
+        logo: None,
+    });
+    let wasm_bytes = wasm(&probe(&[(Import::DataSignAdes, args)]));
+    // A regular plugin (even with keys = true) cannot import data_sign_ades.
+    let regular = manifest("keys = true");
+    assert_eq!(
+        Engine::new().compile(&regular, &wasm_bytes).err(),
+        Some(LoadError::Undeclared("oncl.data_sign_ades".to_owned()))
+    );
+    // A built-in module with builtin = true compiles and links cleanly.
+    let builtin = Manifest::from_toml_builtin(&builtin_manifest("builtin = true\nkeys = true"))
+        .expect("valid builtin manifest");
+    assert!(Engine::new().compile(&builtin, &wasm_bytes).is_ok());
+}

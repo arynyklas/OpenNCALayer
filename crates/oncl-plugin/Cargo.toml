@@ -16,6 +16,7 @@ default = []
 distribution = ["dep:oncl-update", "dep:zip"]
 
 [dependencies]
+oncl-pdf.workspace = true
 oncl-xml.workspace = true
 # `keystore_new_key`: the DER of a new key's PEM request.
 base64.workspace = true

@@ -56,6 +56,15 @@ pub(crate) fn invalid_signing_params() -> Failure {
     }
 }
 
+/// The original's `BasicsFailure.INVALID_SIGNING_PARAMS` with a cause exception as details.
+pub(crate) fn invalid_signing_params_with_details(details: impl Display) -> Failure {
+    Failure::Custom {
+        code: INVALID_SIGNING_PARAMS.to_owned(),
+        message: Some(INVALID_SIGNING_PARAMS_MESSAGE.to_owned()),
+        details: Some(details.to_string()),
+    }
+}
+
 /// The original's `BasicsFailure.CERTIFICATE_PARSING_FAILURE`.
 pub(crate) fn certificate_parsing_failure() -> Failure {
     Failure::Custom {
@@ -126,6 +135,32 @@ pub(crate) fn xml_failure(e: &HostError, cert_alg: &str) -> Failure {
         }
         _ => signing_failure(&e.message),
     }
+}
+
+/// An AdES signature that failed: `AdesException` maps its `AdesErrorCode` name via
+/// `ProviderUtilFailure(code, message)`; any other failure falls back to `SIGNING_FAILURE`.
+pub(crate) fn ades_failure(e: &HostError) -> Failure {
+    let code = match e.cause() {
+        Some(cause::ADES_UNKNOWN_ALGORITHM) => "UNKNOWN_ALGORITHM",
+        Some(cause::ADES_INVALID_PARAMETER) => "INVALID_PARAMETER",
+        Some(cause::ADES_UNSUPPORTED_OPERATION) => "UNSUPPORTED_OPERATION",
+        Some(cause::ADES_FORMAT_FAILURE) => "FORMAT_FAILURE",
+        Some(cause::ADES_CMS_FAILED) => "CMS_FAILED",
+        Some(cause::ADES_XML_FAILED) => "XML_FAILED",
+        Some(cause::ADES_SIGNING_FAILED) => "SIGNING_FAILED",
+        Some(cause::ADES_TIMESTAMP_FAILED) => "TIMESTAMP_FAILED",
+        Some(cause::ADES_CHAIN_BUILD_FAILED) => "CHAIN_BUILD_FAILED",
+        Some(cause::ADES_REVOCATION_DATA_MISSING) => "REVOCATION_DATA_MISSING",
+        Some(cause::ADES_ALREADY_SIGNED) => "ALREADY_SIGNED",
+        Some(cause::ADES_NOT_MULTI_SIGNABLE) => "NOT_MULTI_SIGNABLE",
+        Some(cause::ADES_CRL_FAILED) => "CRL_FAILED",
+        Some(cause::ADES_OCSP_FAILED) => "OCSP_FAILED",
+        Some(cause::ADES_KEYSTORE_ERROR) => "KEYSTORE_ERROR",
+        Some(cause::ADES_IO_ERROR) => "IO_ERROR",
+        Some(cause::ADES_VALIDATION_FAILED) => "VALIDATION_FAILED",
+        _ => return signing_failure(&e.message),
+    };
+    provider_failure(code, e.message.clone(), &e.message)
 }
 
 /// The original's `ProviderUtilExceptionCode` of a key file failure, where the original
@@ -291,6 +326,52 @@ mod tests {
         assert_eq!(
             csr_failure(&error("keystore.io")),
             csr_generating_failure(Some("the core's text".to_owned()))
+        );
+    }
+
+    #[test]
+    fn ades_errors_map_all_17_causes_and_fallback() {
+        let cases = [
+            (cause::ADES_UNKNOWN_ALGORITHM, "UNKNOWN_ALGORITHM"),
+            (cause::ADES_INVALID_PARAMETER, "INVALID_PARAMETER"),
+            (cause::ADES_UNSUPPORTED_OPERATION, "UNSUPPORTED_OPERATION"),
+            (cause::ADES_FORMAT_FAILURE, "FORMAT_FAILURE"),
+            (cause::ADES_CMS_FAILED, "CMS_FAILED"),
+            (cause::ADES_XML_FAILED, "XML_FAILED"),
+            (cause::ADES_SIGNING_FAILED, "SIGNING_FAILED"),
+            (cause::ADES_TIMESTAMP_FAILED, "TIMESTAMP_FAILED"),
+            (cause::ADES_CHAIN_BUILD_FAILED, "CHAIN_BUILD_FAILED"),
+            (
+                cause::ADES_REVOCATION_DATA_MISSING,
+                "REVOCATION_DATA_MISSING",
+            ),
+            (cause::ADES_ALREADY_SIGNED, "ALREADY_SIGNED"),
+            (cause::ADES_NOT_MULTI_SIGNABLE, "NOT_MULTI_SIGNABLE"),
+            (cause::ADES_CRL_FAILED, "CRL_FAILED"),
+            (cause::ADES_OCSP_FAILED, "OCSP_FAILED"),
+            (cause::ADES_KEYSTORE_ERROR, "KEYSTORE_ERROR"),
+            (cause::ADES_IO_ERROR, "IO_ERROR"),
+            (cause::ADES_VALIDATION_FAILED, "VALIDATION_FAILED"),
+        ];
+        assert_eq!(cases.len(), cause::ADES.len());
+        for (ades_cause, expected_code) in cases {
+            assert_eq!(
+                ades_failure(&error(ades_cause)),
+                Failure::Custom {
+                    code: expected_code.to_owned(),
+                    message: Some("the core's text".to_owned()),
+                    details: Some("the core's text".to_owned()),
+                },
+                "{ades_cause}"
+            );
+        }
+        assert_eq!(
+            ades_failure(&error(cause::CMS_MALFORMED)),
+            signing_failure("the core's text")
+        );
+        assert_eq!(
+            ades_failure(&HostError::new(ErrorCode::Failed, "other")),
+            signing_failure("other")
         );
     }
 }

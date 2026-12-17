@@ -1710,7 +1710,8 @@ impl ImportPolicy {
             | Import::DataSignXml
             | Import::DataSignRaw
             | Import::DataStamp
-            | Import::DataPageRead => Forbidden,
+            | Import::DataPageRead
+            | Import::DataSignAdes => Forbidden,
         }
     }
 }

@@ -122,6 +122,12 @@ impl KeyTable {
         self.held(handle).map(|held| &held.entry)
     }
 
+    /// The key and the store's extra certificates of `handle`.
+    pub(super) fn key_and_certs(&self, handle: u32) -> HostResult<(&KeyEntry, &[Certificate])> {
+        let held = self.held(handle)?;
+        Ok((&held.entry, &held.store_certs))
+    }
+
     fn held(&self, handle: u32) -> HostResult<&Held> {
         self.keys.get(&handle).ok_or_else(|| unknown_handle(handle))
     }
@@ -132,6 +138,15 @@ impl KeyTable {
             .remove(&handle)
             .map(drop)
             .ok_or_else(|| unknown_handle(handle))
+    }
+
+    #[cfg(test)]
+    pub(super) fn insert_for_test(
+        &mut self,
+        key: KeyEntry,
+        store_certs: Arc<[Certificate]>,
+    ) -> u32 {
+        self.insert(key, store_certs).expect("test key fits")
     }
 }
 

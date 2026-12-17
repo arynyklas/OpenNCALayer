@@ -1465,6 +1465,7 @@ fn every_import_has_a_policy() {
         "data_encode",
         "data_sign_cms",
         "data_sign_xml",
+        "data_sign_ades",
         "data_sign_raw",
         "data_stamp",
         "data_page_read",
@@ -1515,7 +1516,7 @@ fn every_import_has_a_policy() {
     }
     assert_eq!(
         (allowed, forbidden, needs, Import::ALL.len()),
-        (30, 35, 6, 71)
+        (30, 36, 6, 72)
     );
     // And the parse enforces it.
     for name in [

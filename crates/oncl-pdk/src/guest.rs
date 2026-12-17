@@ -157,6 +157,8 @@ mod imports {
         pub fn data_stamp(ptr: i32, len: i32) -> i64;
         #[link_name = "data_page_read"]
         pub fn data_page_read(ptr: i32, len: i32) -> i64;
+        #[link_name = "data_sign_ades"]
+        pub fn data_sign_ades(ptr: i32, len: i32) -> i64;
     }
 }
 
@@ -237,6 +239,7 @@ fn host_fn(import: Import) -> HostFn {
         Import::DataSignRaw => imports::data_sign_raw,
         Import::DataStamp => imports::data_stamp,
         Import::DataPageRead => imports::data_page_read,
+        Import::DataSignAdes => imports::data_sign_ades,
     }
 }
 
@@ -1140,11 +1143,12 @@ pub mod builtin {
 /// writes into its reply as a JSON string.
 pub mod data {
     use super::{HostResult, call, imports};
-    use crate::abi::{Bytes, DataDecodeArgs, DataEncodeArgs, DataRef, PagePathArgs};
     pub use crate::abi::{
-        CmsOutcome, DataDecoded, DataDecoding, DataEncoding, DataSignXmlArgs, PageRead,
-        SignCmsExArgs, SignRawArgs, StampArgs, StampOutcome, XmlOutput,
+        AdesFormat, AdesLevel, AdesPlacement, CmsOutcome, DataDecoded, DataDecoding, DataEncoding,
+        DataSignAdesArgs, DataSignXmlArgs, PageRead, SignCmsExArgs, SignRawArgs, StampArgs,
+        StampOutcome, XmlOutput,
     };
+    use crate::abi::{Bytes, DataDecodeArgs, DataEncodeArgs, DataRef, PagePathArgs};
     use std::borrow::Cow;
 
     /// `text` (a request) with every marker of `prefix` that `keep` refuses replaced by the
@@ -1267,5 +1271,12 @@ pub mod data {
                 path: path.to_owned(),
             },
         )
+    }
+
+    /// AdES baseline signing (CAdES, XAdES, PAdES) at level B/T/LT/LTA over `args.data`
+    /// (raw bytes or a call-data marker): the marker of the signed output (Base64 DER for
+    /// CAdES, UTF-8 XML for XAdES, Base64 PDF for PAdES).
+    pub fn sign_ades(args: &DataSignAdesArgs) -> HostResult<String> {
+        call(imports::data_sign_ades, args)
     }
 }

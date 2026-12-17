@@ -20,10 +20,8 @@ use oncl_protocol::{AddInfo, Module};
 use oncl_testkit::{fixture, ncanode, network_form, read, synthetic, synthetic_cert};
 use oncl_xml as xmldsig;
 use serde_json::{Value, json};
-use std::cell::RefCell;
-use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 use time::OffsetDateTime;
 use x509_cert::ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier};
 
@@ -1451,43 +1449,10 @@ fn change_locale_switches_the_dialog_language() {
     assert_eq!(locale_after(""), Locale::Ru);
 }
 
-thread_local! {
-    /// Formatted log lines of events on this thread.
-    static THREAD_LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Writes into [`THREAD_LOG`] of the writing thread.
-struct ThreadLog;
-
-impl io::Write for ThreadLog {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        THREAD_LOG.with(|log| log.borrow_mut().extend_from_slice(buf));
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// Every event of this test binary, at every level, goes to the emitting thread's
-/// [`THREAD_LOG`]. A process-wide subscriber: a scoped one misses events while other tests
-/// register the same callsites in parallel.
-fn capture_logs() {
-    static INSTALL: Once = Once::new();
-    INSTALL.call_once(|| {
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(|| ThreadLog)
-            .finish();
-        tracing::subscriber::set_global_default(subscriber).unwrap();
-    });
-}
-
 #[test]
 fn page_paths_and_passwords_stay_out_of_the_log() {
     const SECRET: &str = "LogSecret741";
-    capture_logs();
+    crate::capture_logs();
     let dir = tempfile::tempdir().unwrap();
     let path = temp_file(dir.path(), "secret-contract.txt", b"doc");
     let missing = dir.path().join("secret-missing.txt");
@@ -1536,7 +1501,7 @@ fn page_paths_and_passwords_stay_out_of_the_log() {
         failed(&call(&s.cu, method, json!(["PKCS12", "", cms_path, true])));
     }
 
-    let log = THREAD_LOG.with(|log| String::from_utf8(log.borrow().clone()).unwrap());
+    let log = crate::thread_log();
     assert!(
         log.contains("commonUtils call failed"),
         "the flow logs: {log}"

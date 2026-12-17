@@ -523,6 +523,27 @@ impl Prompter for JksFirst {
 
 #[test]
 fn unsupported_storage_reprompts() {
+    // Explicit allowedStorages including JKS: token is unsupported, JKS naming a PKCS#12 file
+    // is NotJks, then PKCS#12 opens.
+    let prompter = Arc::new(JksFirst {
+        storage_prompts: Mutex::new(Vec::new()),
+    });
+    let b = Basics::new(
+        prompter.clone(),
+        Arc::new(MemoryRecentPath::new(None)),
+        Arc::new(MockTsa::new(entry("tsa-gost2015"))),
+    );
+    let mut args = raw_args(json!("x"), json!({}));
+    args["allowedStorages"] = json!(["AKKaztokenStore", "JKS", "PKCS12"]);
+    let r = json(b.process(&req(args), &origin("o")));
+    assert_eq!(r["status"], true);
+    let prompts = prompter.storage_prompts.lock().unwrap();
+    assert_eq!(prompts.len(), 3);
+    assert_eq!(prompts[1].error, Some(OpenError::UnsupportedStorage));
+    assert_eq!(prompts[2].error, Some(OpenError::NotJks));
+
+    // Omitting allowedStorages excludes JKS by default (knca_applet 0.5.1), so answering JKS
+    // reprompts with UnsupportedStorage.
     let prompter = Arc::new(JksFirst {
         storage_prompts: Mutex::new(Vec::new()),
     });
@@ -536,7 +557,7 @@ fn unsupported_storage_reprompts() {
     let prompts = prompter.storage_prompts.lock().unwrap();
     assert_eq!(prompts.len(), 3);
     assert_eq!(prompts[1].error, Some(OpenError::UnsupportedStorage));
-    assert_eq!(prompts[2].error, Some(OpenError::NotJks));
+    assert_eq!(prompts[2].error, Some(OpenError::UnsupportedStorage));
 }
 
 #[test]
@@ -548,11 +569,11 @@ fn jks_keys_sign() {
         },
         key(0)
     ]);
-    let r = json(b.process(
-        &req(cms_args(json!("aGVsbG8="), json!({"decode": true}))),
-        &origin("o"),
-    ));
+    let mut args = cms_args(json!("aGVsbG8="), json!({"decode": true}));
+    args["allowedStorages"] = json!(["JKS"]);
+    let r = json(b.process(&req(args), &origin("o")));
     assert_eq!(r["status"], true, "{r}");
+    assert_eq!(p.storage_prompts()[0].storages, [StorageKind::Jks]);
     let der = pem_to_der(r["body"]["result"][0].as_str().unwrap());
     assert_eq!(verify(&der, None).unwrap()[0].sig_alg, SigAlg::RsaSha256);
     assert_eq!(p.key_prompts()[0].candidates[0].alias, "openncalayer-rsa");
@@ -1690,6 +1711,10 @@ fn unknown_storages_dropped_and_recent_path_used() {
     assert_eq!(prompt.recent_path, Some(recent.clone()));
     assert_eq!(s.recent.saved(), None);
 
+    let default_storages: Vec<_> = StorageKind::all()
+        .into_iter()
+        .filter(|kind| *kind != StorageKind::Jks)
+        .collect();
     for allowed in [None, Some(Value::Null)] {
         let s = setup(script![Step::CancelStorage], None);
         let mut args = raw_args(json!("x"), json!({}));
@@ -1698,7 +1723,7 @@ fn unknown_storages_dropped_and_recent_path_used() {
         }
         s.basics.process(&req(args), &origin("o"));
         let prompt = &s.prompter.storage_prompts()[0];
-        assert_eq!(prompt.storages, StorageKind::all());
+        assert_eq!(prompt.storages, default_storages);
         assert_eq!(prompt.recent_path, None);
     }
 
