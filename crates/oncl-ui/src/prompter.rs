@@ -3,15 +3,16 @@
 use crate::foreground;
 use crate::ui::{
     BusyDialog, CertItem, ChoiceDialog, ConfirmDialog, CsrDialog, FileDialog, ImportDialog,
-    KeyDialog, KeyItem, MessageDialog, PasswordDialog, ReaderDialog, SaveDialog, StorageDialog,
-    StorageRow,
+    KeyDialog, KeyItem, MessageDialog, PasswordDialog, ReaderDialog, RecentStoreRow, SaveDialog,
+    StorageDialog, StorageRow,
 };
 use crate::view::{self, KeyRow};
 use oncl_flows::{
     Action, Busy, BusyPrompt, ChoiceAnswer, ChoicePrompt, ConfirmPrompt, CsrAnswer, CsrPrompt,
     FileKind, FilePrompt, ImportAnswer, ImportPrompt, KeyCandidate, KeyPrompt, Locale, MessageKind,
     MessagePrompt, PasswordPrompt, PathMode, PathPrompt, Prompt, Prompter, ReaderList,
-    ReaderProblem, ReaderPrompt, SavePrompt, StorageAnswer, StorageKind, StoragePrompt,
+    ReaderProblem, ReaderPrompt, RecentKeyStore, SavePrompt, StorageAnswer, StorageKind,
+    StoragePrompt,
 };
 use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
@@ -22,7 +23,7 @@ use slint::{
 use std::any::Any;
 use std::cell::RefCell;
 use std::panic::{self, UnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
@@ -337,6 +338,13 @@ fn storage_usable(p: &StoragePrompt, k: &StorageKind) -> bool {
     k.readable() || (p.tokens.is_some() && k.token_kind().is_some())
 }
 
+/// Whether two key store paths refer to the same file after lexical normalization.
+fn keystore_paths_match(a: &Path, b: &Path) -> bool {
+    let a = oncl_desktop::settings::normalize_keystore_path(a);
+    let b = oncl_desktop::settings::normalize_keystore_path(b);
+    !a.is_empty() && a == b
+}
+
 /// Fills the storage dialog with `p` and wires its buttons; Open answers. A token storage
 /// shows the readers of `p.tokens` holding one, scanned again by «Refresh».
 fn wire_storage(
@@ -345,6 +353,7 @@ fn wire_storage(
     reply: Sender<Prompt<StorageAnswer>>,
 ) -> Rc<Pending<StorageDialog, StorageAnswer>> {
     select_language(p.locale);
+    ui.on_paths_match(|a, b| keystore_paths_match(Path::new(a.as_str()), Path::new(b.as_str())));
     ui.set_origin(p.origin.as_str().into());
     ui.set_authenticate(p.action == Action::Authenticate);
     ui.set_key_info(p.action == Action::KeyInfo);
@@ -352,18 +361,34 @@ fn wire_storage(
     ui.set_storages(storage_rows(&p.storages, p.locale, |k| {
         storage_usable(p, k)
     }));
-    // A retry after a token's error selects that token again; else the first file
-    // storage, else the first usable one.
+    // A retry after a token's error selects that token again; else the storage matching the
+    // pre-filled recent key store (if usable), else the first file storage, else the first
+    // usable one.
     let selected = p
         .chosen
         .and_then(|c| p.storages.iter().position(|k| *k == c))
         .filter(|&i| storage_usable(p, &p.storages[i]))
+        .or_else(|| {
+            p.recent_path
+                .as_ref()
+                .and_then(|path| {
+                    p.recent_key_stores
+                        .iter()
+                        .find(|entry| keystore_paths_match(&entry.path, path))
+                        .map(|entry| entry.storage)
+                })
+                .and_then(|storage| p.storages.iter().position(|k| *k == storage))
+                .filter(|&i| storage_usable(p, &p.storages[i]))
+        })
         .or_else(|| p.storages.iter().position(StorageKind::readable))
         .or_else(|| p.storages.iter().position(|k| storage_usable(p, k)));
     ui.set_selected(index(selected));
     if let Some(path) = &p.recent_path {
         ui.set_path(path.display().to_string().into());
     }
+    let recent_stores = Rc::new(RefCell::new(p.recent_key_stores.clone()));
+    ui.set_can_remove_recent(p.remove_recent.is_some());
+    ui.set_recent_stores(recent_store_rows(&recent_stores.borrow()));
     if let Some(e) = p.error {
         ui.set_error(view::error_text(e, p.locale).into());
     }
@@ -387,6 +412,55 @@ fn wire_storage(
         move || {
             if let Some(ui) = weak.upgrade() {
                 browse(&ui);
+            }
+        }
+    });
+    ui.on_recent_chosen({
+        let weak = weak.clone();
+        let recent_stores = Rc::clone(&recent_stores);
+        let storages = p.storages.clone();
+        let has_tokens = p.tokens.is_some();
+        move |i| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let stores = recent_stores.borrow();
+            let Some(entry) = usize::try_from(i).ok().and_then(|idx| stores.get(idx)) else {
+                return;
+            };
+            ui.set_path(entry.path.display().to_string().into());
+            if let Some(storage_idx) = storages.iter().position(|k| *k == entry.storage)
+                && (entry.storage.readable()
+                    || (has_tokens && entry.storage.token_kind().is_some()))
+            {
+                ui.set_selected(index(Some(storage_idx)));
+            }
+        }
+    });
+    ui.on_remove_recent({
+        let weak = weak.clone();
+        let recent_stores = Rc::clone(&recent_stores);
+        let remover = p.remove_recent.clone();
+        move |i| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let removed = {
+                let mut stores = recent_stores.borrow_mut();
+                match usize::try_from(i) {
+                    Ok(idx) if idx < stores.len() => Some(stores.remove(idx)),
+                    _ => None,
+                }
+            };
+            let Some(entry) = removed else {
+                return;
+            };
+            if let Some(remover) = &remover {
+                remover.remove(&entry.path);
+            }
+            ui.set_recent_stores(recent_store_rows(&recent_stores.borrow()));
+            if keystore_paths_match(Path::new(ui.get_path().as_str()), &entry.path) {
+                ui.set_path(SharedString::new());
             }
         }
     });
@@ -448,6 +522,22 @@ fn wire_storage(
         }
     });
     pending
+}
+
+/// Converts recent key stores to Slint rows for [`StorageDialog`].
+fn recent_store_rows(stores: &[RecentKeyStore]) -> ModelRc<RecentStoreRow> {
+    let rows: Vec<RecentStoreRow> = stores
+        .iter()
+        .map(|entry| {
+            let row = view::recent_store_row(entry);
+            RecentStoreRow {
+                title: row.title.into(),
+                subtitle: row.subtitle.into(),
+                path: row.path.into(),
+            }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 
 /// The readers of `storage` in `list`'s last scan: their names, and the index of
@@ -2372,6 +2462,8 @@ mod token_dialogs {
             action: Action::Sign,
             storages: vec![KAZTOKEN, StorageKind::Pkcs12],
             recent_path: None,
+            recent_key_stores: Vec::new(),
+            remove_recent: None,
             error: None,
             detail: None,
             tokens,
@@ -2585,5 +2677,138 @@ mod token_dialogs {
             ),
             "Неверный PIN-код. Осталось попыток: 9"
         );
+    }
+
+    #[test]
+    fn storage_dialog_recent_keystores_select_switch_and_remove() {
+        use oncl_flows::{RecentKeyStoreRemover, RecentPathStore};
+        use std::path::Path;
+        use time::macros::datetime;
+
+        struct RecordingRemover {
+            removed: Mutex<Vec<PathBuf>>,
+        }
+
+        impl RecentPathStore for RecordingRemover {
+            fn load(&self) -> Option<PathBuf> {
+                None
+            }
+            fn save(&self, _: &Path) {}
+            fn remove_recent(&self, path: &Path) {
+                self.removed.lock().unwrap().push(path.to_path_buf());
+            }
+        }
+
+        let remover = Arc::new(RecordingRemover {
+            removed: Mutex::new(Vec::new()),
+        });
+        let p12 = PathBuf::from("keys/corp.p12");
+        let jks = PathBuf::from("keys/legacy.jks");
+        let long_org = "Very Long Organization Name Exceeding Thirty Characters LLP";
+
+        let mut p = prompt(Locale::Ru, None);
+        p.storages = vec![StorageKind::Pkcs12, StorageKind::Jks];
+        p.recent_path = Some(p12.clone());
+        p.recent_key_stores = vec![
+            RecentKeyStore {
+                path: p12.clone(),
+                storage: StorageKind::Pkcs12,
+                common_name: Some("ТЕСТОВ ТЕСТ".to_owned()),
+                organization: Some(long_org.to_owned()),
+                not_before: Some(datetime!(2025-01-15 00:00:00 UTC)),
+                not_after: Some(datetime!(2026-01-15 00:00:00 UTC)),
+            },
+            RecentKeyStore {
+                path: jks.clone(),
+                storage: StorageKind::Jks,
+                common_name: None,
+                organization: None,
+                not_before: None,
+                not_after: None,
+            },
+        ];
+        p.remove_recent = Some(RecentKeyStoreRemover::new(remover.clone()));
+
+        let (ui, _) = storage_dialog(&p);
+        assert_eq!(ui.get_selected(), 0, "PKCS12 selected initially");
+        assert_eq!(ui.get_path(), "keys/corp.p12");
+        let rows: Vec<RecentStoreRow> = ui.get_recent_stores().iter().collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "ТЕСТОВ ТЕСТ");
+        assert!(rows[0].subtitle.contains("15.01.2025 – 15.01.2026"));
+        let org_part = rows[0].subtitle.split(" · ").next().unwrap();
+        assert!(
+            org_part.chars().count() <= view::MAX_RECENT_ORGANIZATION_CHARS,
+            "org truncated: {org_part:?}"
+        );
+        assert!(org_part.ends_with('…'));
+        assert_eq!(rows[1].title, "keys/legacy.jks");
+        assert_eq!(rows[1].subtitle, "");
+
+        // Selecting the JKS recent entry switches path AND storage selection.
+        ui.invoke_recent_chosen(1);
+        assert_eq!(ui.get_path(), "keys/legacy.jks");
+        assert_eq!(ui.get_selected(), 1, "switched to JKS");
+
+        // Removing the non-active entry leaves `path` intact and persists removal.
+        ui.invoke_remove_recent(0);
+        assert_eq!(ui.get_recent_stores().row_count(), 1);
+        assert_eq!(ui.get_path(), "keys/legacy.jks");
+        assert_eq!(*remover.removed.lock().unwrap(), vec![p12]);
+
+        // Removing the active entry clears `path` and empties the list.
+        ui.invoke_remove_recent(0);
+        assert_eq!(ui.get_recent_stores().row_count(), 0);
+        assert_eq!(ui.get_path(), "");
+        assert_eq!(remover.removed.lock().unwrap()[1], jks);
+    }
+
+    #[test]
+    fn storage_dialog_recent_keystores_normalized_paths_and_remove_gating() {
+        use oncl_flows::{RecentKeyStoreRemover, RecentPathStore};
+        use std::path::Path;
+
+        struct DummyStore;
+        impl RecentPathStore for DummyStore {
+            fn load(&self) -> Option<PathBuf> {
+                None
+            }
+            fn save(&self, _: &Path) {}
+        }
+
+        let jks = PathBuf::from("keys/legacy.jks");
+        let jks_alias = if cfg!(windows) {
+            PathBuf::from(r"KEYS\.\LEGACY.JKS")
+        } else {
+            PathBuf::from("keys/./legacy.jks")
+        };
+
+        // Without a remover, `can_remove_recent` is false; normalized path still selects JKS.
+        let mut p = prompt(Locale::Ru, None);
+        p.storages = vec![StorageKind::Pkcs12, StorageKind::Jks];
+        p.recent_path = Some(jks_alias.clone());
+        p.recent_key_stores =
+            vec![RecentKeyStore::from_path(jks.clone(), StorageKind::Jks).unwrap()];
+        p.remove_recent = None;
+        let (ui, _) = storage_dialog(&p);
+        assert!(!ui.get_can_remove_recent());
+        assert_eq!(
+            ui.get_selected(),
+            1,
+            "JKS selected via normalized path match"
+        );
+        assert!(ui.invoke_paths_match(
+            jks.display().to_string().into(),
+            jks_alias.display().to_string().into()
+        ));
+        assert!(!ui.invoke_paths_match("".into(), "".into()));
+
+        // With a remover, `can_remove_recent` is true and removing clears a normalized alias in `ui.path`.
+        p.remove_recent = Some(RecentKeyStoreRemover::new(Arc::new(DummyStore)));
+        let (ui, _) = storage_dialog(&p);
+        assert!(ui.get_can_remove_recent());
+        assert_eq!(ui.get_path().as_str(), jks_alias.display().to_string());
+        ui.invoke_remove_recent(0);
+        assert_eq!(ui.get_path(), "", "normalized alias cleared on removal");
     }
 }

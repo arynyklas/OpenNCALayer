@@ -5,7 +5,7 @@
 
 use oncl_flows::{
     Availability, DisabledReason, FileKind, ImportPrompt, KeyCandidate, KeyPrompt, Locale,
-    OpenError, ReaderProblem, StorageKind,
+    OpenError, ReaderProblem, RecentKeyStore, StorageKind,
 };
 use oncl_pki::info::CertInfo;
 use std::path::Path;
@@ -416,6 +416,92 @@ pub fn file_filter_name(kind: FileKind) -> String {
         .join(", ")
 }
 
+/// Maximum characters kept for the organization name in a recent key store row.
+pub const MAX_RECENT_ORGANIZATION_CHARS: usize = 30;
+
+/// Formatted display fields of a recent key store row in the storage dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentStoreView {
+    /// Subject CN (PKCS#12) or file name / full path (JKS).
+    pub title: String,
+    /// Truncated organization and validity dates, or full path when metadata is absent.
+    pub subtitle: String,
+    /// Raw full path of the key store file.
+    pub path: String,
+}
+
+/// Formats `entry` for the storage dialog's recent key stores list.
+///
+/// For `JKS`, displays only the full path (no certificate details). For `PKCS12`, displays
+/// subject CN (or file name) on the first line and truncated organization (`<= 30` chars) with
+/// `dd.MM.yyyy – dd.MM.yyyy` validity (or the path if metadata is absent) on the second line.
+pub fn recent_store_row(entry: &RecentKeyStore) -> RecentStoreView {
+    let raw_path = entry.path.display().to_string();
+    let shown_path = display_text(&raw_path);
+    if !RecentKeyStore::has_details(entry.storage) {
+        return RecentStoreView {
+            title: shown_path,
+            subtitle: String::new(),
+            path: raw_path,
+        };
+    }
+    let title = entry
+        .common_name
+        .as_deref()
+        .map(|s| display_text(s.trim()))
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            entry
+                .path
+                .file_name()
+                .map(|n| display_text(n.to_string_lossy().trim()))
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_else(|| shown_path.clone());
+
+    let mut parts = Vec::new();
+    if let Some(org) = entry
+        .organization
+        .as_deref()
+        .map(truncate_recent_org)
+        .filter(|s| !s.is_empty())
+    {
+        parts.push(org);
+    }
+    match (entry.not_before, entry.not_after) {
+        (Some(nb), Some(na)) => {
+            parts.push(format!("{} – {}", date(nb), date(na)));
+        }
+        _ if title != shown_path => {
+            parts.push(shown_path);
+        }
+        _ => {}
+    }
+    RecentStoreView {
+        title,
+        subtitle: parts.join(" · "),
+        path: raw_path,
+    }
+}
+
+/// Sanitizes, trims, and truncates an organization name for a recent key store row to at most
+/// [`MAX_RECENT_ORGANIZATION_CHARS`] characters (including the ellipsis when truncated).
+fn truncate_recent_org(org: &str) -> String {
+    let cleaned: String = org.chars().filter(|c| !is_invisible(*c)).collect();
+    let trimmed = cleaned.trim();
+    let mut chars = trimmed.chars();
+    let mut shown: String = chars.by_ref().take(MAX_RECENT_ORGANIZATION_CHARS).collect();
+    if chars.next().is_some() {
+        shown.pop();
+        let mut out = shown.trim_end().to_owned();
+        out.push('…');
+        return out;
+    }
+    shown
+}
+
 /// `dd.MM.yyyy` in UTC.
 fn date(t: OffsetDateTime) -> String {
     format!("{:02}.{:02}.{:04}", t.day(), u8::from(t.month()), t.year())
@@ -523,5 +609,88 @@ impl Texts {
             DisabledReason::Tin => self.tin_differs,
             DisabledReason::Chain => self.chain,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use time::macros::datetime;
+
+    #[test]
+    fn recent_store_row_handles_fallbacks_sanitization_and_trimming() {
+        // Missing CN falls back to file name; missing dates fall back to full path.
+        let no_cn = RecentKeyStore {
+            path: PathBuf::from("keys/my_store.p12"),
+            storage: StorageKind::Pkcs12,
+            common_name: None,
+            organization: None,
+            not_before: None,
+            not_after: None,
+        };
+        let row = recent_store_row(&no_cn);
+        assert_eq!(row.title, "my_store.p12");
+        assert_eq!(row.subtitle, "keys/my_store.p12");
+
+        // When path has no directory component (title == shown_path) and no metadata, subtitle is empty.
+        let bare = RecentKeyStore {
+            path: PathBuf::from("my_store.p12"),
+            storage: StorageKind::Pkcs12,
+            common_name: None,
+            organization: None,
+            not_before: None,
+            not_after: None,
+        };
+        let row = recent_store_row(&bare);
+        assert_eq!(row.title, "my_store.p12");
+        assert_eq!(row.subtitle, "");
+
+        // Whitespace-only (and invisible-only) CN and O fall back cleanly.
+        let blank = RecentKeyStore {
+            path: PathBuf::from("keys/blank.p12"),
+            storage: StorageKind::Pkcs12,
+            common_name: Some("  \u{200B}\u{202E} \t ".to_owned()),
+            organization: Some(" \u{200F}   ".to_owned()),
+            not_before: Some(datetime!(2025-02-01 00:00:00 UTC)),
+            not_after: Some(datetime!(2026-02-01 00:00:00 UTC)),
+        };
+        let row = recent_store_row(&blank);
+        assert_eq!(row.title, "blank.p12");
+        assert_eq!(row.subtitle, "01.02.2025 – 01.02.2026");
+
+        // Bidi/invisible chars are stripped, whitespace trimmed, and truncation trims space before `…`.
+        let dirty = RecentKeyStore {
+            path: PathBuf::from("keys/corp.p12"),
+            storage: StorageKind::Pkcs12,
+            common_name: Some("  \u{202E}IVANOV\u{200B} IVAN  ".to_owned()),
+            // 28 chars + space at index 28 + "EXTRA" -> popping char 30 leaves trailing space before `…`
+            organization: Some("  \u{202E}1234567890123456789012345678 EXTRA  ".to_owned()),
+            not_before: Some(datetime!(2025-03-10 00:00:00 UTC)),
+            not_after: Some(datetime!(2026-03-10 00:00:00 UTC)),
+        };
+        let row = recent_store_row(&dirty);
+        assert_eq!(row.title, "IVANOV IVAN");
+        let org_part = row.subtitle.split(" · ").next().unwrap();
+        assert_eq!(org_part, "1234567890123456789012345678…");
+        assert!(
+            !org_part.contains(" …"),
+            "no trailing space before ellipsis"
+        );
+        assert!(org_part.chars().count() <= MAX_RECENT_ORGANIZATION_CHARS);
+        assert!(row.subtitle.ends_with("10.03.2025 – 10.03.2026"));
+
+        // JKS never displays certificate details.
+        let jks = RecentKeyStore {
+            path: PathBuf::from("keys/legacy.jks"),
+            storage: StorageKind::Jks,
+            common_name: Some("IGNORED".to_owned()),
+            organization: Some("IGNORED".to_owned()),
+            not_before: Some(datetime!(2025-01-01 00:00:00 UTC)),
+            not_after: Some(datetime!(2026-01-01 00:00:00 UTC)),
+        };
+        let row = recent_store_row(&jks);
+        assert_eq!(row.title, "keys/legacy.jks");
+        assert_eq!(row.subtitle, "");
     }
 }

@@ -21,8 +21,8 @@ use crate::prompter::select_language;
 use crate::ui::{
     AboutWindow, AvailableRow, ChoiceDialog, ConfirmDialog, CsrDialog, FileDialog, ImportDialog,
     InstallPluginWindow, InstalledRow, KeyDialog, KeyItem, MessageDialog, Metrics, OperationBlock,
-    PasswordDialog, PluginsWindow, ReaderDialog, SaveDialog, SettingsWindow, StopOriginalWindow,
-    StorageDialog, StorageRow, TlsWizardWindow,
+    PasswordDialog, PluginsWindow, ReaderDialog, RecentStoreRow, SaveDialog, SettingsWindow,
+    StopOriginalWindow, StorageDialog, StorageRow, TlsWizardWindow,
 };
 use crate::{offscreen, scale};
 
@@ -855,11 +855,183 @@ fn key_and_storage_dialogs_keep_their_buttons_with_long_errors() {
     let ui = StorageDialog::new().unwrap();
     ui.set_error(long_error().into());
     ui.set_origin(long_name().into());
+    ui.set_recent_stores(ModelRc::new(VecModel::from(
+        (0..5)
+            .map(|i| RecentStoreRow {
+                title: format!("Key {i} {}", long_name()).into(),
+                subtitle: long_error().into(),
+                path: format!("keys/k{i}.p12").into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
     actions_stay_reachable_at(
         &ui,
         (480.0, 480.0),
         |ui| ui.get_actions_reachable(),
         "storage",
+    );
+}
+
+#[test]
+fn storage_dialog_banner_stays_visible_with_five_recent_stores() {
+    offscreen::install();
+    let ui = StorageDialog::new().unwrap();
+    ui.set_origin("https://esf.gov.kz".into());
+    ui.set_detail("Document: invoice-2026.pdf".into());
+    ui.set_storages(ModelRc::new(VecModel::from(vec![
+        StorageRow {
+            label: "PKCS#12".into(),
+            supported: true,
+            token: false,
+        },
+        StorageRow {
+            label: "JKS".into(),
+            supported: true,
+            token: false,
+        },
+        StorageRow {
+            label: "Kaztoken".into(),
+            supported: false,
+            token: true,
+        },
+    ])));
+    ui.set_selected(0);
+    ui.set_path("keys/k0.p12".into());
+    ui.set_can_remove_recent(true);
+    ui.set_recent_stores(ModelRc::new(VecModel::from(
+        (0..5)
+            .map(|i| RecentStoreRow {
+                title: format!("USER {i}").into(),
+                subtitle: format!("ACME LLP · 01.01.2025 – 01.01.2026 (k{i})").into(),
+                path: format!("keys/k{i}.p12").into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    for size in [(480.0, 520.0), (480.0, 480.0)] {
+        open(&ui, size);
+        slint::platform::update_timers_and_animations();
+        assert!(
+            ui.get_banner_y() >= 0.0,
+            "banner scrolled off top at {size:?}: y={}",
+            ui.get_banner_y()
+        );
+        assert!(
+            ui.get_banner_visible(),
+            "banner not visible at {size:?}: y={}",
+            ui.get_banner_y()
+        );
+        assert!(
+            ui.get_actions_reachable(),
+            "actions unreachable at {size:?}"
+        );
+    }
+}
+
+#[test]
+fn storage_dialog_recent_stores_keyboard_select_delete_and_gating() {
+    offscreen::install();
+    let make = |can_remove: bool| {
+        let ui = StorageDialog::new().unwrap();
+        ui.set_origin("https://esf.gov.kz".into());
+        ui.set_storages(ModelRc::new(VecModel::from(vec![StorageRow {
+            label: "PKCS#12".into(),
+            supported: true,
+            token: false,
+        }])));
+        ui.set_selected(0);
+        ui.set_can_remove_recent(can_remove);
+        ui.set_recent_stores(ModelRc::new(VecModel::from(vec![
+            RecentStoreRow {
+                title: "First Key".into(),
+                subtitle: "01.01.2025 – 01.01.2026".into(),
+                path: "keys/first.p12".into(),
+            },
+            RecentStoreRow {
+                title: "Second Key".into(),
+                subtitle: "01.01.2025 – 01.01.2026".into(),
+                path: "keys/second.p12".into(),
+            },
+        ])));
+        open(&ui, (480.0, 520.0));
+        ui
+    };
+
+    let sweep = |can_remove: bool, trigger: &str| -> (Vec<i32>, Vec<i32>) {
+        let mut chosen_all = Vec::new();
+        let mut removed_all = Vec::new();
+        for tabs in 1..=16 {
+            let ui = make(can_remove);
+            let chosen = Rc::new(std::cell::RefCell::new(Vec::new()));
+            let removed = Rc::new(std::cell::RefCell::new(Vec::new()));
+            ui.on_recent_chosen({
+                let chosen = Rc::clone(&chosen);
+                move |i| chosen.borrow_mut().push(i)
+            });
+            ui.on_remove_recent({
+                let removed = Rc::clone(&removed);
+                move |i| removed.borrow_mut().push(i)
+            });
+            for _ in 0..tabs {
+                tap(&ui, Key::Tab);
+            }
+            match trigger {
+                "Return" => tap(&ui, Key::Return),
+                "Delete" => tap(&ui, Key::Delete),
+                "Space" => {
+                    ui.window()
+                        .dispatch_event(WindowEvent::KeyPressed { text: " ".into() });
+                    ui.window()
+                        .dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
+                }
+                _ => unreachable!(),
+            }
+            chosen_all.extend(chosen.borrow().iter().copied());
+            removed_all.extend(removed.borrow().iter().copied());
+        }
+        (chosen_all, removed_all)
+    };
+
+    // Enter selects both recent rows.
+    let (chosen, removed) = sweep(true, "Return");
+    assert!(
+        chosen.contains(&0) && chosen.contains(&1),
+        "Enter: {chosen:?}"
+    );
+    assert!(
+        removed.contains(&0) && removed.contains(&1),
+        "Enter on × buttons: {removed:?}"
+    );
+
+    // Space activates both recent rows and both × remove buttons.
+    let (chosen, removed) = sweep(true, "Space");
+    assert!(
+        chosen.contains(&0) && chosen.contains(&1),
+        "Space: {chosen:?}"
+    );
+    assert!(
+        removed.contains(&0) && removed.contains(&1),
+        "Space on × buttons: {removed:?}"
+    );
+
+    // Delete on recent rows removes them when removal is enabled.
+    let (_, removed) = sweep(true, "Delete");
+    assert!(
+        removed.contains(&0) && removed.contains(&1),
+        "Delete: {removed:?}"
+    );
+
+    // When `can-remove-recent == false`, neither Delete nor any × button removes entries.
+    let (chosen, removed_del) = sweep(false, "Delete");
+    assert!(chosen.is_empty());
+    assert!(
+        removed_del.is_empty(),
+        "Delete must be disabled when can-remove-recent is false"
+    );
+    let (chosen_space, removed_space) = sweep(false, "Space");
+    assert!(chosen_space.contains(&0) && chosen_space.contains(&1));
+    assert!(
+        removed_space.is_empty(),
+        "× button must be hidden when can-remove-recent is false"
     );
 }
 

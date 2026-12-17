@@ -1,11 +1,12 @@
 // The storage dialog: storage, then the key store file and its password, or the reader of
 // a hardware token and its PIN.
 
-import { AboutSlint, Button, CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+import { AboutSlint, Button, CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import {
     ActionBar,
     Badge,
     Callout,
+    CrossIcon,
     DialogScroll,
     EscapeScope,
     FieldLabel,
@@ -30,6 +31,16 @@ export struct StorageRow {
     token: bool,
 }
 
+// A remembered file-based key store offered for quick selection.
+export struct RecentStoreRow {
+    // Subject CN (PKCS#12) or file name / full path (JKS).
+    title: string,
+    // Organization and validity period, or path when metadata is absent; empty if redundant.
+    subtitle: string,
+    // Full key store path; compared with `path` to highlight the active entry.
+    path: string,
+}
+
 export component StorageDialog inherits Window {
     title: "OpenNCALayer";
     always-on-top: true;
@@ -50,6 +61,10 @@ export component StorageDialog inherits Window {
     // Index of the chosen storage, -1 for none.
     in-out property <int> selected: -1;
     in-out property <string> path;
+    // Recently opened file-based key stores (at most 5); empty hides the selector.
+    in property <[RecentStoreRow]> recent-stores;
+    // Whether recent key store entries can be removed (shows the × button and enables Delete).
+    in property <bool> can-remove-recent: false;
     in-out property <string> password;
     // Why the previous answer could not be opened.
     in property <string> error;
@@ -68,11 +83,26 @@ export component StorageDialog inherits Window {
     // How tall the origin line is, for the tests.
     out property <length> origin-lines: banner.origin-height;
 
+    // Position and visibility of the pinned request banner, for layout tests.
+    out property <length> banner-y: banner.absolute-position.y;
+    out property <bool> banner-visible: banner.absolute-position.y >= 0px
+        && banner.absolute-position.y + min(banner.height, header.height) <= root.height
+        && header-sv.content-y == 0px;
+
+    // Normalized path comparison wired by Rust; defaults to exact non-empty equality in
+    // standalone Slint tests.
+    pure callback paths-match(string, string) -> bool;
+    paths-match(a, b) => { !a.is-empty && a == b }
+
     callback browse();
     callback open();
     callback cancel();
     // The storage of row `i` was chosen.
     callback storage-chosen(int);
+    // The recent key store of row `i` was chosen.
+    callback recent-chosen(int);
+    // Remove the recent key store of row `i` from the list.
+    callback remove-recent(int);
     // Search the readers again.
     callback refresh();
 
@@ -88,48 +118,83 @@ export component StorageDialog inherits Window {
         VerticalLayout {
             spacing: 0px;
 
-            DialogScroll {
-                content-pad: Metrics.pad;
-                content-spacing: Metrics.space-md;
+            // Pinned trust header: requesting origin, action badge, and optional detail stay
+            // visible at the top even when the form body scrolls.
+            VerticalLayout {
+                vertical-stretch: 0;
+                padding-top: Metrics.pad;
+                padding-left: Metrics.pad;
+                padding-right: Metrics.pad;
+                padding-bottom: Metrics.space-sm;
 
-                banner := RequestBanner {
-                    requester-text: @tr("Request from: {}", root.origin);
-                    action-label: root.key-info ? @tr("Action: key information")
-                        : root.authenticate ? @tr("Action: authentication")
-                        : @tr("Action: signing");
-                    action-tone: root.action-tone;
+                header := Rectangle {
+                    vertical-stretch: 0;
+                    min-height: 0px;
+                    preferred-height: min(header-content.preferred-height, 118px);
+                    max-height: 118px;
+                    clip: true;
 
-                    VerticalLayout {
-                        alignment: start;
-                        Button {
-                            text: "i";
-                            accessible-label: @tr("About OpenNCALayer");
-                            clicked => {
-                                about.show();
+                    header-sv := ScrollView {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: self.visible-width;
+                        content-height: max(header-content.preferred-height, self.visible-height);
+
+                        header-content := VerticalLayout {
+                            spacing: Metrics.space-xs;
+                            alignment: start;
+
+                            banner := RequestBanner {
+                                requester-text: @tr("Request from: {}", root.origin);
+                                action-label: root.key-info ? @tr("Action: key information")
+                                    : root.authenticate ? @tr("Action: authentication")
+                                    : @tr("Action: signing");
+                                action-tone: root.action-tone;
+
+                                VerticalLayout {
+                                    alignment: start;
+                                    Button {
+                                        text: "i";
+                                        accessible-label: @tr("About OpenNCALayer");
+                                        clicked => {
+                                            about.show();
+                                        }
+                                    }
+                                }
+                            }
+
+                            if !root.detail.is-empty: Rectangle {
+                                background: Theme.card-subtle();
+                                border-width: 1px;
+                                border-color: Theme.border();
+                                border-radius: Metrics.radius-sm;
+
+                                VerticalLayout {
+                                    padding-top: 6px;
+                                    padding-bottom: 6px;
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+
+                                    NameText {
+                                        text: root.detail;
+                                        font-size: Type.label;
+                                        color: Theme.text-secondary();
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            }
 
-                if !root.detail.is-empty: Rectangle {
-                    background: Theme.card-subtle();
-                    border-width: 1px;
-                    border-color: Theme.border();
-                    border-radius: Metrics.radius-sm;
+            Rectangle {
+                height: 1px;
+                background: Theme.border();
+            }
 
-                    VerticalLayout {
-                        padding-top: 8px;
-                        padding-bottom: 8px;
-                        padding-left: 10px;
-                        padding-right: 10px;
-
-                        NameText {
-                            text: root.detail;
-                            font-size: Type.label;
-                            color: Theme.text-secondary();
-                        }
-                    }
-                }
+            DialogScroll {
+                content-pad: Metrics.pad;
+                content-spacing: Metrics.space-md;
 
                 SurfaceCard {
                     title: @tr("Key storage");
@@ -160,25 +225,161 @@ export component StorageDialog inherits Window {
                     inner-spacing: Metrics.space-md;
 
                     if !root.is-token: VerticalLayout {
-                        spacing: 4px;
+                        spacing: Metrics.space-sm;
 
-                        FieldLabel {
-                            text: @tr("Key store file");
-                        }
+                        VerticalLayout {
+                            spacing: 4px;
 
-                        HorizontalLayout {
-                            spacing: Metrics.gap;
-
-                            LineEdit {
-                                text <=> root.path;
-                                accessible-label: @tr("Key store file");
-                                horizontal-stretch: 1;
+                            FieldLabel {
+                                text: @tr("Key store file");
                             }
 
-                            Button {
-                                text: @tr("Browse…");
-                                clicked => {
-                                    root.browse();
+                            HorizontalLayout {
+                                spacing: Metrics.gap;
+
+                                path-input := LineEdit {
+                                    text <=> root.path;
+                                    accessible-label: @tr("Key store file");
+                                    horizontal-stretch: 1;
+                                }
+
+                                Button {
+                                    text: @tr("Browse…");
+                                    clicked => {
+                                        root.browse();
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.recent-stores.length > 0: VerticalLayout {
+                            spacing: 4px;
+
+                            FieldLabel {
+                                text: @tr("Recent key stores");
+                            }
+
+                            for item[i] in root.recent-stores: Rectangle {
+                                property <bool> active: root.paths-match(item.path, root.path);
+                                min-width: 0px;
+                                border-radius: Metrics.radius-sm;
+                                border-width: row-focus.has-focus || active ? 1.5px : 1px;
+                                border-color: row-focus.has-focus ? Theme.focus-ring()
+                                    : active ? Theme.accent-border()
+                                    : row-touch.has-hover ? Theme.border-strong()
+                                    : Theme.border();
+                                background: active ? Theme.accent-soft()
+                                    : row-touch.has-hover ? Theme.card-hover()
+                                    : Theme.card-subtle();
+
+                                row-focus := FocusScope {
+                                    accessible-role: list-item;
+                                    accessible-label: item.subtitle.is-empty ? item.title : item.title + ", " + item.subtitle;
+                                    accessible-item-selectable: true;
+                                    accessible-item-selected: active;
+                                    accessible-item-index: i;
+                                    accessible-item-count: root.recent-stores.length;
+                                    accessible-action-default => {
+                                        root.recent-chosen(i);
+                                        password-input.focus();
+                                    }
+                                    key-pressed(event) => {
+                                        if event.text == Key.Return || event.text == " " {
+                                            root.recent-chosen(i);
+                                            password-input.focus();
+                                            return accept;
+                                        }
+                                        if root.can-remove-recent && event.text == Key.Delete {
+                                            path-input.focus();
+                                            root.remove-recent(i);
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                }
+
+                                // Full-card hit target behind the content and trailing remove button.
+                                row-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.recent-chosen(i);
+                                        password-input.focus();
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    min-width: 0px;
+                                    spacing: Metrics.space-xs;
+                                    padding-left: 10px;
+                                    padding-right: 6px;
+                                    padding-top: 6px;
+                                    padding-bottom: 6px;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        alignment: center;
+                                        spacing: 2px;
+
+                                        NameText {
+                                            text: item.title;
+                                            font-size: Type.label;
+                                            font-weight: active ? 700 : 600;
+                                            color: active ? Theme.accent-text() : Theme.text-primary();
+                                        }
+
+                                        if !item.subtitle.is-empty: NameText {
+                                            text: item.subtitle;
+                                            font-size: Type.caption;
+                                            color: Theme.text-secondary();
+                                        }
+                                    }
+
+                                    if root.can-remove-recent: VerticalLayout {
+                                        alignment: center;
+
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: Metrics.radius-sm;
+                                            border-width: rm-focus.has-focus ? 1.5px : 0px;
+                                            border-color: Theme.focus-ring();
+                                            background: rm-touch.has-hover ? Theme.danger-bg() : transparent;
+
+                                            rm-focus := FocusScope {
+                                                accessible-role: button;
+                                                accessible-label: @tr("Remove from recent") + ": " + item.title;
+                                                accessible-action-default => {
+                                                    path-input.focus();
+                                                    root.remove-recent(i);
+                                                }
+                                                key-pressed(event) => {
+                                                    if event.text == Key.Return || event.text == " " {
+                                                        path-input.focus();
+                                                        root.remove-recent(i);
+                                                        return accept;
+                                                    }
+                                                    reject
+                                                }
+                                            }
+
+                                            rm-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    path-input.focus();
+                                                    root.remove-recent(i);
+                                                }
+                                            }
+
+                                            CrossIcon {
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                                width: 11px;
+                                                height: 11px;
+                                                stroke-color: rm-touch.has-hover || rm-focus.has-focus ? Theme.danger-fg() : Theme.text-muted();
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

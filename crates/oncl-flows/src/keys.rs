@@ -14,8 +14,9 @@ use crate::live::LiveAvailability;
 use crate::ocsp_cache::OcspCache;
 use crate::page_file::PageFile;
 use crate::prompt::{
-    Action, Busy, BusyPrompt, KeyPrompt, Locale, OpenError, Prompt, Prompter, RecentPathStore,
-    StorageAnswer, StorageKind, StoragePrompt,
+    Action, Busy, BusyPrompt, KeyPrompt, Locale, MAX_RECENT_KEYSTORES, OpenError, Prompt, Prompter,
+    RecentKeyStore, RecentKeyStoreRemover, RecentPathStore, StorageAnswer, StorageKind,
+    StoragePrompt,
 };
 use crate::tokens::{ReaderEntry, ReaderList};
 use oncl_pki::cert::Certificate;
@@ -336,16 +337,33 @@ impl KeyChooser {
     /// The caller holds the dialog-flow turn ([`crate::lock_dialog_flow`]) for its whole
     /// flow: this does not take it.
     pub fn open(&self, flow: &KeyFlow) -> FlowOpen {
+        let (recent_key_stores, recent_path, remove_recent) = match &flow.start {
+            StartPath::Recent => {
+                let filtered: Vec<RecentKeyStore> = self
+                    .recent
+                    .load_recent()
+                    .into_iter()
+                    .filter(|entry| flow.storages.contains(&entry.storage))
+                    .take(MAX_RECENT_KEYSTORES)
+                    .collect();
+                let path = filtered.first().map(|entry| entry.path.clone());
+                (
+                    filtered,
+                    path,
+                    Some(RecentKeyStoreRemover::new(Arc::clone(&self.recent))),
+                )
+            }
+            StartPath::Given(path) => (Vec::new(), Some(path.clone()), None),
+            StartPath::Empty => (Vec::new(), None, None),
+        };
         let mut prompt = StoragePrompt {
             origin: flow.origin.clone(),
             locale: flow.locale,
             action: flow.action,
             storages: flow.storages.clone(),
-            recent_path: match &flow.start {
-                StartPath::Recent => self.recent.load(),
-                StartPath::Given(path) => Some(path.clone()),
-                StartPath::Empty => None,
-            },
+            recent_path,
+            recent_key_stores,
+            remove_recent,
             error: None,
             detail: flow.detail.clone(),
             tokens: match &flow.readers {
@@ -380,8 +398,21 @@ impl KeyChooser {
             };
             match opened {
                 Ok((entries, infos)) => {
-                    if flow.remember && answer.storage.token_kind().is_none() {
-                        self.recent.save(&answer.path);
+                    if flow.remember {
+                        let stored_path =
+                            if answer.path.as_os_str().is_empty() || answer.path.is_absolute() {
+                                answer.path.clone()
+                            } else {
+                                std::path::absolute(&answer.path)
+                                    .unwrap_or_else(|_| answer.path.clone())
+                            };
+                        if let Some(entry) = RecentKeyStore::from_cert_info(
+                            stored_path,
+                            answer.storage,
+                            infos.first(),
+                        ) {
+                            self.recent.save_recent(&entry);
+                        }
                     }
                     return FlowOpen {
                         opened: Some(OpenedFlow {
@@ -408,6 +439,15 @@ impl KeyChooser {
                         Readers::None => false,
                     };
                     prompt.error = Some(e);
+                    if matches!(flow.start, StartPath::Recent) {
+                        prompt.recent_key_stores = self
+                            .recent
+                            .load_recent()
+                            .into_iter()
+                            .filter(|entry| flow.storages.contains(&entry.storage))
+                            .take(MAX_RECENT_KEYSTORES)
+                            .collect();
+                    }
                     if token_retry {
                         if flow.skip_blocked_reader && e == OpenError::PinBlocked {
                             blocked.clone_from(&answer.reader);
