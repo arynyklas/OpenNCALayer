@@ -93,13 +93,13 @@ fn get_bundles() {
     let obj = reply.as_object().unwrap();
     assert_eq!(obj.len(), 10);
     assert_eq!(obj["org.apache.felix.framework"], "7.0.3");
-    assert_eq!(obj["kz.gov.pki.api.layer.NCALayerServices"], "0.8.3");
+    assert_eq!(obj["kz.gov.pki.api.layer.NCALayerServices"], "0.8.5");
     assert_eq!(obj["kz.gov.pki.kalkan.knca_provider_jce_kalkan"], "0.7.8");
     assert_eq!(obj["kz.gov.pki.kalkan.xmldsig"], "0.5.2");
-    assert_eq!(obj["kz.gov.pki.knca.applet.knca_applet"], "0.4.13");
+    assert_eq!(obj["kz.gov.pki.knca.applet.knca_applet"], "0.5.1");
     assert_eq!(obj["kz.gov.pki.osgi.layer.common"], "0.3.4");
     assert_eq!(obj["kz.gov.pki.osgi.layer.websocket"], "0.4.3");
-    assert_eq!(obj["kz.gov.pki.provider.knca_provider_util"], "0.9.2");
+    assert_eq!(obj["kz.gov.pki.provider.knca_provider_util"], "0.9.6");
     assert_eq!(obj[SYMNAME], env!("CARGO_PKG_VERSION"));
     assert_eq!(obj["uuid"], "u1");
 }
@@ -120,13 +120,13 @@ fn get_bundles_in_hashmap_order() {
         concat!(
             r#"{"kz.gov.pki.osgi.layer.common":"0.3.4","#,
             r#""org.apache.felix.framework":"7.0.3","#,
-            r#""kz.gov.pki.api.layer.NCALayerServices":"0.8.3","#,
+            r#""kz.gov.pki.api.layer.NCALayerServices":"0.8.5","#,
             r#""kz.example.echo":"1.0.0","#,
-            r#""kz.gov.pki.knca.applet.knca_applet":"0.4.13","#,
+            r#""kz.gov.pki.knca.applet.knca_applet":"0.5.1","#,
             r#""kz.gov.pki.kalkan.xmldsig":"0.5.2","#,
             r#""io.github.arynyklas.openncalayer":""#,
             env!("CARGO_PKG_VERSION"),
-            r#"","kz.gov.pki.provider.knca_provider_util":"0.9.2","#,
+            r#"","kz.gov.pki.provider.knca_provider_util":"0.9.6","#,
             r#""kz.gov.pki.kalkan.knca_provider_jce_kalkan":"0.7.8","#,
             r#""kz.gov.pki.osgi.layer.websocket":"0.4.3","#,
             r#""uuid":"u-1","#,

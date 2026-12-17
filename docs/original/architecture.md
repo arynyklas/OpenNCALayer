@@ -86,19 +86,19 @@ flowchart LR
 
 Сам JAR подписан, подпись `META-INF/CS_KNCA.*`. Если `Implementation-Version` задан, а подписи нет, ядро отказывается стартовать с ошибкой «Core is unsigned!».
 
-### 2.2 Обязательные бандлы (живой манифест, 2026‑10)
+### 2.2 Обязательные бандлы (живой манифест, 2026‑12)
 
 | Symbolic name | Версия | Роль |
 |---|---|---|
 | `kz.gov.pki.kalkan.knca_provider_jce_kalkan` | 0.7.8 | JCA-провайдер **KALKAN**: ГОСТ 34.310/34.311/34.10‑2015, RSA, PKCS#12, CMS, TSP, OCSP, PC/SC-драйверы токенов |
 | `kz.gov.pki.kalkan.xmldsig` | 0.5.2 | XMLDSig на Apache Santuario 3.0.2 с URI алгоритмов РК |
-| `kz.gov.pki.provider.knca_provider_util` | 0.9.2 | Высокоуровневые утилиты: `KeyStoreUtil`, `CMSUtil`, `XMLUtil`, `PKIXUtil`, TSP/OCSP. С 0.9 добавлен AdES-движок `kz.gov.pki.ades` (CAdES/XAdES/PAdES B/T/LT/LTA). Встроенные корни НУЦ: `cacerts.jks`, тестовые в `cacerts_test.jks` |
-| `kz.gov.pki.api.layer.NCALayerServices` | 0.8.3 | Трей, Bundle Manager, настройки (прокси, язык), «О программе». С 0.8 добавлены Keystore Explorer, AdES-подпись и проверка. Также экспортирует SDK для плагинов (`CommonInvoker`, аннотации) |
-| `kz.gov.pki.knca.applet.knca_applet` | 0.4.13 | Модули `kz.gov.pki.knca.applet.Applet` (наследие Java-апплета) и `kz.gov.pki.knca.basics` (современный API, JavaFX-диалоги) |
+| `kz.gov.pki.provider.knca_provider_util` | 0.9.6 | Высокоуровневые утилиты: `KeyStoreUtil`, `CMSUtil`, `XMLUtil`, `PKIXUtil`, TSP/OCSP. С 0.9 добавлен AdES-движок `kz.gov.pki.ades` (CAdES/XAdES/PAdES B/T/LT/LTA, раскладка видимого штампа PDF и проверка цепочек TSA и отзыва). Встроенные корни НУЦ: `cacerts.jks`, тестовые в `cacerts_test.jks` |
+| `kz.gov.pki.api.layer.NCALayerServices` | 0.8.5 | Трей, Bundle Manager, настройки (прокси, язык, `recentKeyStores`; старый `Encryptor` удалён), «О программе». С 0.8 добавлены Keystore Explorer, AdES-подпись и проверка. Также экспортирует SDK для плагинов (`CommonInvoker`, аннотации) |
+| `kz.gov.pki.knca.applet.knca_applet` | 0.5.1 | Модули `kz.gov.pki.knca.applet.Applet` (наследие Java-апплета) и `kz.gov.pki.knca.basics` (современный API, JavaFX-диалоги; с 0.5.1 использует `kz.gov.pki.ades` для AdES-подписи в `basics` и хранит `recentKeyStores`) |
 | `kz.gov.pki.osgi.layer.websocket` | 0.4.3 | WebSocket-сервер и маршрутизация к модулям. С 0.4.3 добавлены статические страницы `/` и `/basics/` |
 | `kz.gov.pki.osgi.layer.common` | 0.3.4 | Модуль `kz.gov.pki.knca.commonUtils` со Swing-диалогами |
 
-В Linux zip лежат более старые версии (Services 0.7.4, WS 0.4.2, applet 0.4.10, util 0.8.8, xmldsig 0.4); Windows-установщик находится посередине. Протокольная поверхность у всех версий одинакова.
+В Linux zip лежат более старые версии (Services 0.7.4, WS 0.4.2, applet 0.4.10, util 0.8.8, xmldsig 0.4); Windows-установщик находится посередине. Базовая протокольная поверхность у всех версий одинакова, а форматы AdES в `basics.sign` появились в `knca_applet` 0.5.1.
 
 ### 2.3 Состояние пользователя (`NCALAYER_HOME`)
 
@@ -116,7 +116,7 @@ flowchart LR
 | `ncalayer.der` | Последний проверенный манифест |
 | `bundles/` | Скачанные модули, имя `<symname>_<version>_<uuid>.jar`. Каталог никогда не чистится |
 | `ncalayer-cache/` | Кэш Felix |
-| `settings.json` | Язык, прокси (пароль лишь обфусцирован), `recentPath` |
+| `settings.json` | Язык, прокси (пароль лишь обфусцирован), `recentKeyStores` (список до 5 последних хранилищ вместо прежнего `recentPath`) |
 | `ncalayer.log` | Лог, ротация 1 МБ × 3 |
 
 ---
@@ -265,7 +265,7 @@ sequenceDiagram
 
 | `module` | Запрос | Ответ | Методы |
 |---|---|---|---|
-| `kz.gov.pki.knca.basics` | `{method, class?, apiVersion?:2, args:{…}}` | `{body, status:true}` / `{code, details?, message, status:false}` — ключи в этом порядке (`HashMap` org.json); отмена — `{body:{}, status:true}` | `PKIExtras.sign` (формат `cms`/`xml`/`raw`; фильтры `extKeyUsageOids`, `iin`, `bin`, `serialNumber`, `chain`; TSP; проверка OCSP), `PKIEssentials.generateCsr`, `PKIEssentials.importCertificate` |
+| `kz.gov.pki.knca.basics` | `{method, class?, apiVersion?:2, args:{…}}` | `{body, status:true}` / `{code, details?, message, status:false}` — ключи в этом порядке (`HashMap` org.json); отмена — `{body:{}, status:true}` | `PKIExtras.sign` (форматы `cms`/`xml`/`raw` и `cades`/`xades`/`pades` уровней `B`/`T`/`LT`/`LTA`; фильтры `extKeyUsageOids`, `iin`, `bin`, `serialNumber`, `chain`; если `allowedStorages` не задан, `JKS` исключён из списка по умолчанию; TSP; проверка OCSP), `PKIEssentials.generateCsr`, `PKIEssentials.importCertificate` |
 | `kz.gov.pki.knca.commonUtils` | `{method, args:[…позиционные], uuid?}` | `{responseObject?, code:"200"\|"500", message?, uuid?}` — ключи в этом порядке (`HashMap` org.json), `uuid` только в ответе метода; отмена — `{code:"500", message:"action.canceled"}` | `getActiveTokens`, `getKeyInfo`, `signXml`, `signXmls`, `createCAdESFromBase64`, `createCAdESFromFile`, `createCAdESFromBase64Hash`, `applyCAdEST`, `createCMSSignatureFromBase64/File` (устар.), `showFileChooser`, `changeLocale` |
 | `kz.gov.pki.knca.applet.Applet` | `{method, args:[…], uuid?}` | `{result?, errorCode:"NONE"\|<код>, secondResult?, uuid?}` (порядок `HashMap`); `getProvider` — таблица свойств провайдера без `errorCode` | `loadSlotList`, `browseKeyStore`, `showFileChooser`, `getPublicPartInfo`, `setPassword`, `getTryCount`, `genExt`, `genKeyPairAndGetPKCS10`, `setX509CertToKeyStore*`, `changePassword`, `signXml`, `deleteEntry`, `resetStorage`, `getProvider` |
 | `kz.gov.pki.ncalayerservices.accessory` | `{method, symname?, uuid?}` | `{errorCode}` / объект | `getBundles`, `getServices`, `installBundle`, `showBundleManager`, `showSettings`, `showKeystoreExplorer`, `showAdesSigning`, `showAdesValidation` |
@@ -322,7 +322,7 @@ sequenceDiagram
 | OCSP / CRL | `http://ocsp.pki.gov.kz`, только HTTP. Доверие — встроенный `cacerts.jks` (10 prod-корней и промежуточных; тестовые 6 автоматически не грузятся) |
 | XMLDSig | Inclusive C14N, трансформы enveloped и c14n‑with‑comments, сертификат в KeyInfo, подпись добавляется в корень. URI: `xmldsig-more#gost34310-gost34311`, `urn:ietf:params:xml:ns:pkigovkz:xmlsec:algorithms:gostr34102015-gostr34112015-512` и др. basics и commonUtils возвращают документ без объявления XML, Applet — с `<?xml version="1.0" encoding="UTF-8" standalone="no"?>` вместо объявления из запроса; подпись — без переводов строк, base64 — одной строкой |
 | Токены | **Только PC/SC APDU, без PKCS#11.** Тип токена определяется по точному ATR. Драйверы: Kaztoken, удостоверение личности РК (ГОСТ‑512 + RSA‑2048), eToken 72K, eToken 5110, JaCarta, AKey |
-| AdES (0.9.x) | CAdES/XAdES/PAdES уровней B/T/LT/LTA, видимый штамп в PDF. Используется в UI-инструментах, **в WebSocket API не входит** |
+| AdES (0.9.x) | CAdES/XAdES/PAdES уровней B/T/LT/LTA, видимый штамп в PDF. Используется в UI-инструментах, а с `knca_applet` 0.5.1 и `knca_provider_util` 0.9.6 доступен и в `kz.gov.pki.knca.basics` (`sign`: форматы `cades`, `xades`, `pades`) |
 
 ---
 

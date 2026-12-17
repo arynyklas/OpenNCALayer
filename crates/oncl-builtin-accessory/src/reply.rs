@@ -33,13 +33,13 @@ pub fn original_services(os: Os) -> [&'static str; 4] {
 /// `knca_provider_jce_kalkan` before `osgi.layer.websocket` (each pair shares a bucket).
 pub const CORE_BUNDLES: [(&str, &str); 8] = [
     ("org.apache.felix.framework", "7.0.3"),
-    ("kz.gov.pki.api.layer.NCALayerServices", "0.8.3"),
+    ("kz.gov.pki.api.layer.NCALayerServices", "0.8.5"),
     ("kz.gov.pki.kalkan.knca_provider_jce_kalkan", "0.7.8"),
     ("kz.gov.pki.kalkan.xmldsig", "0.5.2"),
-    ("kz.gov.pki.knca.applet.knca_applet", "0.4.13"),
+    ("kz.gov.pki.knca.applet.knca_applet", "0.5.1"),
     ("kz.gov.pki.osgi.layer.common", "0.3.4"),
     ("kz.gov.pki.osgi.layer.websocket", "0.4.3"),
-    ("kz.gov.pki.provider.knca_provider_util", "0.9.2"),
+    ("kz.gov.pki.provider.knca_provider_util", "0.9.6"),
 ];
 
 /// What `getBundles` reports of a core of this version, `(symname, version)` in the order

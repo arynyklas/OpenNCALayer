@@ -108,8 +108,8 @@ fn screenshots() {
 
     let bundles = [
         ("org.apache.felix.framework", "7.0.3"),
-        ("kz.gov.pki.api.layer.NCALayerServices", "0.8.3"),
-        ("kz.gov.pki.knca.applet.knca_applet", "0.4.13"),
+        ("kz.gov.pki.api.layer.NCALayerServices", "0.8.5"),
+        ("kz.gov.pki.knca.applet.knca_applet", "0.5.1"),
         (
             "io.github.arynyklas.openncalayer",
             env!("CARGO_PKG_VERSION"),
