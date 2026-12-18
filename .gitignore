@@ -23,3 +23,5 @@ __pycache__/
 /target-*/
 # Python virtual environment of the test oracles (docs/dev/development.md).
 /.venv-oracle/
+# Machine-local agent notes and environment constraints.
+/.agents/LOCAL.md

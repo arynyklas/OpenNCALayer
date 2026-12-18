@@ -622,6 +622,69 @@ fn privacy_denylist_output_hides_the_pattern() {
 }
 
 #[test]
+fn privacy_rejects_scratch_files_and_allows_nested_assets() {
+    let Some(repo) = Repo::new() else {
+        return;
+    };
+    // Passing cases: nested PNG assets and normal docs.
+    repo.write("site/static/logo.png", [0x89, b'P', b'N', b'G']);
+    repo.write("assets/icon.png", [0x89, b'P', b'N', b'G']);
+    repo.write("docs/dev/development.md", "# Development\n");
+    repo.write("notes/draft.md", "plain notes\n");
+    repo.write("README.md", "# Project\n");
+    let base = repo.commit("init");
+
+    // Blocked cases in the work tree (including uppercase root PNG and nested scratch dirs).
+    repo.write("install.png", [0x89, b'P', b'N', b'G']);
+    repo.write("SCREENSHOT.PNG", [0x89, b'P', b'N', b'G']);
+    repo.write("docs/dev/release-alpha7-status.md", "status dump\n");
+    repo.write("smoke-test.md", "smoke log\n");
+    repo.write("kk-review.md", "review notes\n");
+    repo.write("notes/kk-review-2.txt", "more notes\n");
+    repo.write(".agents/LOCAL.md", "local notes\n");
+    repo.write("sub/.upskill", "bare scratch name\n");
+    repo.write(".upskill/plan.md", "scratch\n");
+    repo.commit("chore: accidental scratch files");
+
+    assert_eq!(
+        summary(&repo.check(&Options::default())),
+        [
+            file(".agents/LOCAL.md", None, Rule::ScratchFile),
+            file(".upskill/plan.md", None, Rule::ScratchFile),
+            file("SCREENSHOT.PNG", None, Rule::ScratchFile),
+            file("docs/dev/release-alpha7-status.md", None, Rule::ScratchFile),
+            file("install.png", None, Rule::ScratchFile),
+            file("kk-review.md", None, Rule::ScratchFile),
+            file("notes/kk-review-2.txt", None, Rule::ScratchFile),
+            file("smoke-test.md", None, Rule::ScratchFile),
+            file("sub/.upskill", None, Rule::ScratchFile),
+        ]
+    );
+
+    // Even if removed or renamed to a scratch path and later deleted, --range catches both.
+    repo.remove("install.png");
+    repo.git(&["mv", "notes/draft.md", "notes/smoke-renamed.md"]);
+    repo.commit("chore: rename to scratch and drop root png");
+    repo.remove("notes/smoke-renamed.md");
+    repo.commit("chore: remove renamed scratch file");
+
+    let range = format!("{base}..HEAD");
+    let findings = repo.check(&Options {
+        range: Some(&range),
+        denylist: None,
+    });
+    let history = history_findings(&findings);
+    assert!(
+        history.contains(&file("install.png", None, Rule::ScratchFile)),
+        "{findings:?}"
+    );
+    assert!(
+        history.contains(&file("notes/smoke-renamed.md", None, Rule::ScratchFile)),
+        "{findings:?}"
+    );
+}
+
+#[test]
 fn privacy_passes_on_this_repository() {
     // The check lists the repository's files with `git`.
     if oncl_testkit::tool::GIT.or_skip(&["--version"]).is_none() {

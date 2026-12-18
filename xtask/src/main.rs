@@ -28,6 +28,10 @@ enum Command {
         #[arg(required = true)]
         files: Vec<PathBuf>,
     },
+    /// Check documentation against `.agents/skills/docs-style/SKILL.md`: every tracked
+    /// `docs/**/*.md` is linked from `docs/README.md`, relative markdown links resolve to
+    /// existing paths, and no internal plan/task IDs (`P12`, `MP6`, `G1`, …) leak into prose.
+    DocsCheck,
     /// Browser extension tasks.
     Ext {
         #[command(subcommand)]
@@ -169,9 +173,11 @@ enum Command {
         filters: Vec<String>,
     },
     /// Fail on what must never reach the public repository (docs/dev/release.md,
-    /// «Приватность»): transcript files and headers, paths with a drive letter outside the
-    /// listed test literals, certificates issued by an NCA test CA; with `--denylist`, lines
-    /// matching a private list. Findings are printed as `file:line`, never what matched.
+    /// «Приватность»): transcript files and headers, tracked scratch files (root-level
+    /// `*.png`, `smoke-*.md`, `*-status.md`, `kk-review*`, `.agents/LOCAL.md`, `.upskill/`),
+    /// paths with a drive letter outside the listed test literals, certificates issued by an
+    /// NCA test CA; with `--denylist`, lines matching a private list. Findings are printed
+    /// as `file:line`, never what matched.
     Privacy {
         /// `<base>..<head>`: also what these commits add (the lines a text file gains, new or
         /// changed binary files) and their messages.
@@ -842,6 +848,17 @@ fn main() -> anyhow::Result<()> {
             for file in &files {
                 xtask::package::linux::check_elf(file, None)?;
             }
+            Ok(())
+        }
+        Command::DocsCheck => {
+            let findings = xtask::docs_check::check(&oncl_testkit::workspace_root())?;
+            for finding in &findings {
+                println!("{finding}");
+            }
+            if !findings.is_empty() {
+                bail!("{} docs-check findings", findings.len());
+            }
+            println!("docs-check: ok");
             Ok(())
         }
         Command::Package { command } => package(command),

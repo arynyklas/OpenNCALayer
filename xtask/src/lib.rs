@@ -2,6 +2,7 @@
 //! so xtask integration tests can call them as `xtask::…`.
 
 pub mod builtins;
+pub mod docs_check;
 pub mod e2e;
 pub mod ext;
 pub mod ext_updates;

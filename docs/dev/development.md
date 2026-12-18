@@ -265,7 +265,7 @@ cargo test --workspace --all-features -- --ignored live_
 - `live_ocsp_nca_test_certificate`: тестовый OCSP НУЦ (нужен `cargo xtask fetch-fixtures`);
 - `live_crl_nca_root_gost_2022`: CRL промышленного `crl.root.gov.kz`.
 
-Они зависят от внешних сервисов, поэтому в CI их запускает только job `live` в `scheduled.yml`: по понедельникам (03:00 UTC) и вручную (Actions → Scheduled → Run workflow, `live`). Если такой тест один раз упал из-за сети, перезапустите его. Тестовый RSA-ответчик OCSP НУЦ отвечает `malformedRequest` на стандартные запросы, в том числе от OpenSSL, поэтому OCSP проверяется на ГОСТ-сертификате.
+Они зависят от внешних сервисов, поэтому в CI их запускает только job `live` в `scheduled.yml`: по понедельникам (03:00 UTC) и вручную (Actions → Scheduled → Run workflow, `live`). В том же плановом запуске идёт `deny` (`cargo deny` для workspace и портов), а при падении `live` или `deny` по расписанию job `alert` открывает или обновляет issue. Если такой тест один раз упал из-за сети, перезапустите его. Тестовый RSA-ответчик OCSP НУЦ отвечает `malformedRequest` на стандартные запросы, в том числе от OpenSSL, поэтому OCSP проверяется на ГОСТ-сертификате.
 
 #### Встроенные модули без маркеров
 
@@ -360,6 +360,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo deny check
 cargo xtask licenses --check   # сторонние лицензии для окна «О программе» свежие
+cargo xtask privacy
+cargo xtask docs-check         # ссылки, оглавление docs/README.md и отсутствие ID планов
 ```
 
 Если менялись `updates/` или `tuf/` (проверки индексов и репозитория TUF описаны в разделах 3 и 10 [`release.md`](release.md)):
@@ -377,11 +379,11 @@ Workflow `.github/workflows/ci.yml`. Обязательная проверка �
 
 Если у PR сменили базовую ветку, CI сам не перезапускается: отправьте новый коммит или снимите и снова повесьте метку.
 
-`live` (тесты с настоящими сервисами НУЦ) и `bench` лежат в отдельном workflow `scheduled.yml`: `live` идёт по понедельникам, оба можно запустить вручную. В `check` они не входят.
+`live` (тесты с настоящими сервисами НУЦ), `deny`, `alert` (уведомление в issue при плановом падении `live` или `deny`) и `bench` лежат в отдельном workflow `scheduled.yml`: `live` и `deny` идут по понедельникам, `live` и `bench` можно запустить вручную. В `check` они не входят.
 
 Обычный PR проверяется так:
 
-- `fmt`, `privacy` (`privacy.yml`), `index` (`index-check.yml`) и `actionlint` идут в каждом запуске. Тяжёлые задания ждут `fmt` и `privacy`, поэтому ошибка форматирования не занимает раннеры на час.
+- `fmt`, `privacy` (`privacy.yml`), `index` (`index-check.yml`), `actionlint` и `docs` (`cargo xtask docs-check`) идут в каждом запуске. Тяжёлые задания ждут `fmt` и `privacy`, поэтому ошибка форматирования не занимает раннеры на час.
 - Если PR меняет только документацию (`docs/`, кроме `docs/dev/sdk*.md`, а также `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, `CLAUDE.md`, `.agents/`, шаблоны issue и PR), сборки и тесты не запускаются. Если только `updates/` или `tuf/`, запускаются `index` и `site`.
 - Сборка пакетов (`win7`, `windows-package`, `linux-appimage`) и `builtins-x86` идут, только если PR меняет то, из чего они собираются: `crates/`, `xtask/`, `web/`, `deploy/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, `.gitattributes`, `.github/workflows/`, `.github/actions/`, `README.md`, `LICENSE`, `NOTICE`.
 - На macOS идёт одно задание `test-macos`: тесты крейтов, где есть свой код для macOS, и `oncl-cli`. Весь набор на macOS и `macos-universal` идут только в полном запуске.

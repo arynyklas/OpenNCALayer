@@ -1,21 +1,22 @@
 name: Scheduled
 
 # The jobs that are not part of ci.yml's required `check`: the live tests against real NCA
-# services (Mondays and by hand) and the built-in modules' benchmarks (by hand only). No job
-# here is named `check`, so nothing here can stand for the required status.
+# services and weekly cargo-deny advisory check (Mondays and by hand), plus the built-in
+# modules' benchmarks (by hand only). On a scheduled failure of `live` or `deny`, `alert`
+# opens or updates a tracking issue. No job here is named `check`, so nothing here can stand
+# for the required status.
 on:
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:
     inputs:
       run:
-        description: "live: the live tests and NCANode interop; bench: the benchmarks"
+        description: "live: the live tests, NCANode interop and cargo-deny; bench: the benchmarks"
         type: choice
         options: [live, bench]
         default: live
 
-permissions:
-  contents: read
+permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,6 +29,8 @@ jobs:
     if: github.event_name == 'schedule' || inputs.run == 'live'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
       # apt fails fast and retries (30 s network timeouts, 3 retries) within 10 minutes.
@@ -55,12 +58,69 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo xtask interop-ncanode
 
+  deny:
+    if: github.event_name == 'schedule' || inputs.run == 'live'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+      # The plugin ports' own lock file, under the core's rules.
+      - name: cargo deny of the plugin ports
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          manifest-path: plugins/Cargo.toml
+          arguments: --all-features --config deny.toml
+
+  # Opens or updates a tracking issue when a scheduled `live` or `deny` job fails.
+  # Least privilege: no checkout, no cargo, only `issues: write`.
+  alert:
+    needs: [live, deny]
+    if: ${{ always() && !cancelled() && github.event_name == 'schedule' && (needs.live.result == 'failure' || needs.deny.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LIVE_RESULT: ${{ needs.live.result }}
+          DENY_RESULT: ${{ needs.deny.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ISSUE_TITLE: "[scheduled] Scheduled check failure"
+        run: |
+          set -euo pipefail
+          existing="$(
+            gh issue list \
+              --repo "$REPO" \
+              --app github-actions \
+              --state open \
+              --limit 100 \
+              --search "\"$ISSUE_TITLE\" in:title" \
+              --json number,title,author \
+              | jq -r --arg title "$ISSUE_TITLE" \
+                'map(select(.title == $title and .author.is_bot == true and .author.login == "app/github-actions")) | .[0].number // empty'
+          )"
+          body="$(printf 'Scheduled workflow failed.\n\n- live: %s\n- deny: %s\n- Run: %s\n' \
+            "$LIVE_RESULT" "$DENY_RESULT" "$RUN_URL")"
+          if [ -n "$existing" ]; then
+            gh issue comment --repo "$REPO" "$existing" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "$ISSUE_TITLE" --body "$body"
+          fi
+
   # The built-in modules' benchmarks and their thresholds (`bench_*`), in release, on the
   # runner the thresholds are set for. By hand: they need a quiet machine.
   bench:
     if: github.event_name == 'workflow_dispatch' && inputs.run == 'bench'
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain (rust-toolchain.toml)
