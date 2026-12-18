@@ -696,3 +696,190 @@ fn workspace_screenshots() {
 
     ui.hide().unwrap();
 }
+
+/// Renders the current window without resizing it (so an open `PopupWindow` stays open).
+fn save_as_is(last: &Last, width: u32, height: u32, name: &str) {
+    let window = last.borrow().clone().expect("a window");
+    slint::platform::update_timers_and_animations();
+    let mut pixels = vec![Rgb8Pixel::default(); (width * height) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut pixels, width as usize);
+    });
+    let path = out_dir().join(format!("{name}.png"));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&bytes)
+        .unwrap();
+    println!("{}", path.display());
+}
+
+/// Dark-mode, popup, mkcert, expanded-settings, and busy-workspace screenshots verifying every
+/// visual/layout/dark-mode fix across the dialogs and tools window.
+///
+/// `cargo test -p oncl-ui --lib dark_and_popup_screenshots -- --ignored --test-threads=1`
+#[test]
+#[ignore = "writes screenshots to target/screenshots"]
+fn dark_and_popup_screenshots() {
+    use crate::ui::{
+        AboutWindow, Palette, StorageDialog, StorageRow, TlsWizardWindow, WorkspaceWindow,
+    };
+    use slint::private_unstable_api::re_exports::ColorScheme;
+    use slint::{ModelRc, SharedString, StandardListViewItem, VecModel};
+
+    std::fs::create_dir_all(out_dir()).unwrap();
+    let last = offscreen::install();
+
+    // 1 & 2. StorageDialog in Dark mode + AboutSlint popup open.
+    {
+        let ui = StorageDialog::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Dark);
+        select_language(Locale::Ru);
+        ui.set_origin("https://esf.gov.kz".into());
+        ui.set_authenticate(false);
+        ui.set_storages(ModelRc::new(VecModel::from(vec![
+            StorageRow {
+                label: "PKCS12 (файл ключа)".into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Kaztoken".into(),
+                supported: false,
+                token: true,
+            },
+        ])));
+        ui.set_selected(0);
+        ui.set_path("keys/GOST512_test.p12".into());
+        ui.show().unwrap();
+        save(&last, 520, 480, "dark-storage-sign");
+
+        ui.invoke_open_about();
+        save_as_is(&last, 520, 480, "dark-storage-about-popup");
+        ui.hide().unwrap();
+    }
+
+    // 3. KeyDialog with revoked key in Dark mode.
+    {
+        let info = |serial: &str| CertInfo {
+            subject_cn: Some("ТЕСТОВ ТЕСТ".to_owned()),
+            iin: Some("123456789011".to_owned()),
+            bin: None,
+            organization: None,
+            serial_hex: serial.to_owned(),
+            not_before: datetime!(2026-03-01 12:00 UTC),
+            not_after: datetime!(2027-03-01 12:00 UTC),
+            ext_key_usages: BTreeSet::new(),
+            key_usage: KeyUsageBits::default(),
+            signature_alg_oid: "1.2.398.3.10.1.1.2.3.2".to_owned(),
+            spki_alg_oid: "1.2.398.3.10.1.1.2.3.2".to_owned(),
+            ocsp_no_check: false,
+        };
+        let p = KeyPrompt::new(
+            "https://idp.egov.kz".to_owned(),
+            Locale::Ru,
+            Action::Authenticate,
+            [("auth", info("4105a0")), ("old", info("39c1f2"))]
+                .map(|(alias, info)| (alias.to_owned(), info)),
+            LiveAvailability::settled(vec![
+                Availability::Enabled,
+                Availability::Revoked {
+                    time: datetime!(2026-10-20 09:30 UTC),
+                },
+            ]),
+        );
+        let ui = KeyDialog::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Dark);
+        select_language(Locale::Ru);
+        fill_keys(&ui, &p);
+        ui.show().unwrap();
+        save(&last, 560, 420, "dark-keys-revoked");
+        ui.hide().unwrap();
+    }
+
+    // 4 & 5. WorkspaceWindow Overview + Busy ProgressIndicator in Dark mode.
+    {
+        let ui = WorkspaceWindow::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Dark);
+        select_language(Locale::Ru);
+        ui.set_section(0);
+        ui.set_status_kind(0);
+        ui.set_status_text("Готово".into());
+        ui.show().unwrap();
+        save(&last, 920, 600, "dark-workspace-overview");
+
+        ui.set_busy(true);
+        ui.set_status_kind(1);
+        ui.set_status_text("Вычисление хэша файла… 45%".into());
+        ui.set_progress(0.45);
+        save(&last, 920, 600, "dark-workspace-busy");
+        ui.hide().unwrap();
+    }
+
+    // 6. TlsWizardWindow Source tab with mkcert (source: 1) in Dark mode.
+    {
+        let ui = TlsWizardWindow::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Dark);
+        select_language(Locale::Ru);
+        ui.set_tab(1);
+        ui.set_source(1);
+        ui.set_mkcert_found(true);
+        ui.set_mkcert_text("Корневой сертификат mkcert найден: mkcert/rootCA.pem".into());
+        ui.set_mkcert_consent(true);
+        ui.show().unwrap();
+        save(&last, 760, 640, "dark-tls-mkcert");
+        ui.hide().unwrap();
+    }
+
+    // 7. SettingsWindow with Advanced expanded in Kazakh at min-width 480px in Dark mode.
+    {
+        let services = SettingsServices {
+            settings_path: out_dir().join("settings.json"),
+            exe: std::env::current_exe().unwrap(),
+            autostart: oncl_desktop::autostart::current_user().unwrap(),
+            original: Box::new(Unavailable),
+            extension: Box::new(Registered),
+            updates: Box::new(settings_view::fakes::FakeUpdates {
+                status: std::sync::Mutex::new(settings_view::UpdateStatus::UpToDate),
+                found: settings_view::UpdateStatus::UpToDate,
+            }),
+        };
+        let snapshot = services.load();
+        let ui = SettingsWindow::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Dark);
+        select_language(Locale::Kk);
+        settings_view::show_snapshot(&ui, &snapshot, Locale::Kk);
+        ui.set_can_disable_original(true);
+        ui.set_can_restore_original(true);
+        ui.set_advanced_open(true);
+        ui.show().unwrap();
+        save(&last, 480, 1280, "dark-settings-expanded");
+        ui.hide().unwrap();
+    }
+
+    // 8. AboutWindow Tab 0 in Dark mode (verifying 200x120 AboutSlint without clipping).
+    {
+        let ui = AboutWindow::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Dark);
+        select_language(Locale::Ru);
+        ui.set_tab(0);
+        ui.set_version(env!("CARGO_PKG_VERSION").into());
+        ui.set_commit("0123456789ab".into());
+        ui.set_repository(env!("CARGO_PKG_REPOSITORY").into());
+        ui.set_chat("https://t.me/openncalayer".into());
+        ui.set_bundles(ModelRc::new(VecModel::from(vec![
+            StandardListViewItem::from(SharedString::from("org.apache.felix.framework 7.0.3")),
+        ])));
+        ui.show().unwrap();
+        save(&last, 760, 640, "dark-about-program");
+        ui.hide().unwrap();
+    }
+
+    select_language(Locale::En);
+}

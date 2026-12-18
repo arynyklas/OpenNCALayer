@@ -5,7 +5,7 @@
 // keyboard-accessible scroll/link/disclosure/escape helpers, and standard form fields.
 // Built for Slint's software renderer (zero blur or heavy gradients) and 100%–200% UI scale.
 
-import { Button, LineEdit, Palette, ScrollView, Spinner } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, Palette, ScrollView, Spinner } from "std-widgets.slint";
 
 // Verified WCAG AA/AAA light and dark color tokens driven by the system `Palette.color-scheme`.
 // Semantic states are never conveyed by color alone: labels, pills, glyphs, and borders pair with it.
@@ -691,9 +691,12 @@ export component Callout inherits Rectangle {
 export component FooterBar inherits Rectangle {
     in property <bool> flat: false;
     vertical-stretch: 0;
+    min-height: inner.min-height;
+    preferred-height: inner.preferred-height;
+    max-height: inner.preferred-height;
     background: root.flat ? transparent : Theme.footer();
 
-    VerticalLayout {
+    inner := VerticalLayout {
         spacing: 0px;
         if !root.flat: Rectangle {
             height: 1px;
@@ -900,6 +903,9 @@ export component StatusArea inherits Rectangle {
     in property <string> message;
     in property <bool> error;
     in property <bool> neutral;
+    // Omit outer frame and leading semantic accent bar when embedded inside a card/modal
+    // that already provides its own semantic chrome.
+    in property <bool> plain: false;
     // How tall it grows before it scrolls.
     in property <length> limit: 96px;
     // How far the text is scrolled (zero or negative).
@@ -909,20 +915,20 @@ export component StatusArea inherits Rectangle {
     vertical-stretch: 0;
     min-height: root.message == "" ? 0px : min(body.preferred-height, 60px);
     preferred-height: root.message == "" ? 0px : min(body.preferred-height, root.limit);
-    border-radius: Metrics.radius-sm;
-    border-width: root.message == "" ? 0px : 1px;
-    border-color: root.message == "" ? transparent
+    border-radius: root.plain ? 0px : Metrics.radius-sm;
+    border-width: root.message == "" || root.plain ? 0px : 1px;
+    border-color: root.message == "" || root.plain ? transparent
         : root.neutral ? Theme.border()
         : root.error ? Theme.danger-border()
         : Theme.success-border();
-    background: root.message == "" ? transparent
+    background: root.message == "" || root.plain ? transparent
         : root.neutral ? Theme.card-subtle()
         : root.error ? Theme.danger-bg()
         : Theme.success-bg();
     clip: true;
 
     // Leading inset semantic pill bar when a message is shown.
-    if root.message != "": Rectangle {
+    if root.message != "" && !root.plain: Rectangle {
         x: 2px;
         y: 4px;
         width: 3px;
@@ -936,17 +942,17 @@ export component StatusArea inherits Rectangle {
     // The keyboard reads it all: the strip at its edge is on the Tab ring, and the arrows,
     // PageUp/PageDown, Home and End scroll the text. Enter and Space do nothing here.
     sv := ScrollView {
-        x: root.message == "" ? 0px : 5px;
+        x: root.message == "" || root.plain ? 0px : 5px;
         y: 0px;
-        width: max(0px, parent.width - (root.message == "" ? 0px : 5px));
+        width: max(0px, parent.width - (root.message == "" || root.plain ? 0px : 5px));
         height: parent.height;
         content-width: self.visible-width;
         content-height: max(body.preferred-height, self.visible-height);
         body := VerticalLayout {
-            padding-top: root.message == "" ? 0px : 6px;
-            padding-bottom: root.message == "" ? 0px : 6px;
-            padding-left: root.message == "" ? 0px : 8px;
-            padding-right: root.message == "" ? 0px : 8px;
+            padding-top: root.message == "" ? 0px : root.plain ? 2px : 6px;
+            padding-bottom: root.message == "" ? 0px : root.plain ? 2px : 6px;
+            padding-left: root.message == "" ? 0px : root.plain ? 6px : 8px;
+            padding-right: root.message == "" ? 0px : 14px;
             StatusText {
                 text: root.message;
                 error: root.error;
@@ -972,22 +978,77 @@ export component StatusArea inherits Rectangle {
 // What runs while the window waits: its buttons are disabled meanwhile, and this says why.
 export component BusyRow inherits HorizontalLayout {
     in property <string> label;
+    min-width: 0px;
     spacing: Metrics.gap;
-    alignment: start;
     accessible-role: text;
     accessible-label: root.label;
-    Spinner {
-        indeterminate: true;
-        width: 20px;
-        height: 20px;
+
+    VerticalLayout {
+        alignment: center;
+        Spinner {
+            indeterminate: true;
+            width: 20px;
+            height: 20px;
+        }
     }
 
     Text {
+        horizontal-stretch: 1;
+        min-width: 0px;
         text: root.label;
         font-size: Type.body;
         color: Theme.text-secondary();
         vertical-alignment: center;
         wrap: word-wrap;
+    }
+}
+
+// A checkbox whose label wraps cleanly onto multiple lines instead of clipping in narrow dialogs.
+export component CheckField inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled();
+
+    min-width: 0px;
+    forward-focus: box;
+
+    HorizontalLayout {
+        min-width: 0px;
+        spacing: Metrics.space-sm;
+
+        box := CheckBox {
+            horizontal-stretch: 0;
+            enabled: root.enabled;
+            checked <=> root.checked;
+            accessible-label: root.text;
+            toggled => {
+                root.toggled();
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+
+            Text {
+                min-width: 0px;
+                text: root.text;
+                font-size: Type.body;
+                color: root.enabled ? Theme.text-primary() : Theme.text-muted();
+                wrap: word-wrap;
+
+                TouchArea {
+                    enabled: root.enabled;
+                    mouse-cursor: root.enabled ? pointer : default;
+                    clicked => {
+                        root.checked = !root.checked;
+                        root.toggled();
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1058,6 +1119,7 @@ export component LinkButton inherits Rectangle {
     in property <string> text;
     callback clicked();
     forward-focus: scope;
+    min-width: 0px;
     border-width: scope.has-focus ? 2px : 0px;
     border-color: Theme.focus-ring();
     border-radius: Metrics.radius-sm;
@@ -1087,6 +1149,7 @@ export component LinkButton inherits Rectangle {
     }
 
     VerticalLayout {
+        min-width: 0px;
         padding-top: 2px;
         padding-bottom: 3px;
         padding-left: 4px;
@@ -1094,9 +1157,10 @@ export component LinkButton inherits Rectangle {
         spacing: 1px;
 
         label := Text {
+            min-width: 0px;
             text: root.text;
             color: Theme.accent();
-            wrap: word-wrap;
+            overflow: elide;
             vertical-alignment: center;
         }
 
@@ -1158,6 +1222,7 @@ export component ActionBar inherits Rectangle {
     min-height: row.min-height;
     min-width: row.min-width;
     preferred-height: row.preferred-height;
+    max-height: row.preferred-height;
     public pure function inside(width: length, height: length) -> bool {
         return self.absolute-position.x >= 0px && self.absolute-position.y >= 0px && self.absolute-position.x + self.width <= width && self.absolute-position.y + self.height <= height && row.min-width <= self.width;
     }
@@ -1174,6 +1239,7 @@ export component ActionBar inherits Rectangle {
 export component Disclosure inherits Rectangle {
     in property <string> title;
     in-out property <bool> open;
+    min-width: 0px;
     forward-focus: scope;
     border-radius: Metrics.radius-sm;
     border-width: scope.has-focus ? 2px : 1px;
@@ -1208,6 +1274,7 @@ export component Disclosure inherits Rectangle {
     }
 
     HorizontalLayout {
+        min-width: 0px;
         padding-top: 6px;
         padding-bottom: 6px;
         padding-left: 10px;
@@ -1224,10 +1291,12 @@ export component Disclosure inherits Rectangle {
         }
 
         Text {
+            min-width: 0px;
             text: root.title;
             font-size: Type.label;
             font-weight: 600;
             color: Theme.text-primary();
+            overflow: elide;
             vertical-alignment: center;
         }
     }

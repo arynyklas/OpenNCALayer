@@ -4,14 +4,15 @@
 // the browser extension's registration (acted on at once). The states and messages are
 // composed in Rust.
 
-import { Button, CheckBox, ComboBox } from "std-widgets.slint";
-import { ActionBar, BusyRow, DialogScroll, Disclosure, EscapeScope, FieldLabel, FooterBar, Hint, Metrics, StatusArea, SurfaceCard, TextField, Theme, Type } from "common.slint";
+import { Button, ComboBox } from "std-widgets.slint";
+import { ActionBar, BusyRow, CheckField, DialogScroll, Disclosure, EscapeScope, FieldLabel, FooterBar, Hint, Metrics, StatusArea, SurfaceCard, TextField, Theme, Type } from "common.slint";
 
 export component SettingsWindow inherits Window {
     title: @tr("OpenNCALayer settings");
     background: Theme.canvas();
     min-width: Metrics.form-min-width;
     min-height: Metrics.min-height;
+    preferred-width: 560px;
 
     // 0: the system's language, 1: Russian, 2: Kazakh, 3: English.
     in-out property <int> language;
@@ -43,6 +44,7 @@ export component SettingsWindow inherits Window {
     in property <bool> can-restore-original;
     in property <string> extension-state;
     in property <bool> can-unregister-extension;
+    in-out property <bool> advanced-open: false;
     // «Save» and «Close» are inside the window, whatever the texts and the scale.
     out property <bool> actions-reachable: actions.inside(root.width, root.height);
 
@@ -115,7 +117,7 @@ export component SettingsWindow inherits Window {
                         background: Theme.border();
                     }
 
-                    CheckBox {
+                    CheckField {
                         text: @tr("Start at login");
                         enabled: !root.busy;
                         checked <=> root.autostart;
@@ -124,7 +126,7 @@ export component SettingsWindow inherits Window {
                     VerticalLayout {
                         spacing: Metrics.space-xs;
 
-                        CheckBox {
+                        CheckField {
                             text: @tr("Tokens and ID cards (experimental)");
                             enabled: !root.busy;
                             checked <=> root.tokens-enabled;
@@ -165,27 +167,23 @@ export component SettingsWindow inherits Window {
                     title: @tr("Updates");
                     inner-spacing: Metrics.space-sm;
 
-                    CheckBox {
+                    CheckField {
                         text: @tr("Update automatically");
                         enabled: !root.busy;
                         checked <=> root.updates-enabled;
                     }
 
-                    if root.updates-enabled: VerticalLayout {
-                        spacing: Metrics.space-xs;
-
-                        CheckBox {
-                            text: @tr("Check plugin revocations");
-                            enabled: false;
-                            checked: true;
-                        }
-
-                        Hint {
-                            text: @tr("Included in automatic updates");
-                        }
+                    if root.updates-enabled: CheckField {
+                        text: @tr("Check plugin revocations");
+                        enabled: false;
+                        checked: true;
                     }
 
-                    if !root.updates-enabled: CheckBox {
+                    if root.updates-enabled: Hint {
+                        text: @tr("Included in automatic updates");
+                    }
+
+                    if !root.updates-enabled: CheckField {
                         text: @tr("Check plugin revocations");
                         enabled: !root.busy;
                         checked <=> root.check-revocations;
@@ -254,6 +252,7 @@ export component SettingsWindow inherits Window {
 
                         advanced := Disclosure {
                             title: @tr("Advanced");
+                            open <=> root.advanced-open;
                         }
                     }
 
@@ -273,7 +272,6 @@ export component SettingsWindow inherits Window {
                             }
 
                             HorizontalLayout {
-                                spacing: Metrics.space-sm;
                                 alignment: start;
 
                                 Button {
@@ -283,6 +281,10 @@ export component SettingsWindow inherits Window {
                                         root.disable-original();
                                     }
                                 }
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
 
                                 Button {
                                     text: @tr("Restore the original");

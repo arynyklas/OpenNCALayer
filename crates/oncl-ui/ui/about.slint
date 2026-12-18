@@ -118,6 +118,7 @@ export component AboutWindow inherits Window {
                                     inner-spacing: Metrics.space-xs;
 
                                     HorizontalLayout {
+                                        min-width: 0px;
                                         alignment: start;
 
                                         LinkButton {
@@ -129,6 +130,7 @@ export component AboutWindow inherits Window {
                                     }
 
                                     HorizontalLayout {
+                                        min-width: 0px;
                                         alignment: start;
 
                                         LinkButton {
@@ -147,8 +149,8 @@ export component AboutWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: center;
                                         AboutSlint {
-                                            width: 160px;
-                                            height: 72px;
+                                            width: 200px;
+                                            height: 120px;
                                         }
                                     }
                                 }
@@ -168,7 +170,7 @@ export component AboutWindow inherits Window {
                                     title: @tr("Bundles (getBundles)");
 
                                     StandardListView {
-                                        min-height: 120px;
+                                        min-height: 164px;
                                         model: root.bundles;
                                         accessible-label: @tr("Bundles (getBundles)");
                                     }
@@ -179,7 +181,7 @@ export component AboutWindow inherits Window {
                                     title: @tr("Modules of the daemon");
 
                                     StandardListView {
-                                        min-height: 120px;
+                                        min-height: 164px;
                                         model: root.modules;
                                         accessible-label: @tr("Modules of the daemon");
                                     }

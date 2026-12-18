@@ -189,38 +189,42 @@ export component TlsWizardWindow inherits Window {
                                         text: @tr("OpenNCALayer creates a local CA that can only certify 127.0.0.1, ::1 and localhost, issues the certificate and destroys the CA's key at once. Install the new CA on the «Installation» tab.");
                                     }
 
-                                    if root.source == 1: VerticalLayout {
-                                        spacing: Metrics.space-sm;
+                                    if root.source == 1 && root.mkcert-text != "": Callout {
+                                        tone: root.mkcert-found ? 3 : 4;
+                                        text: root.mkcert-text;
+                                    }
 
-                                        if root.mkcert-text != "": Callout {
-                                            tone: root.mkcert-found ? 3 : 4;
-                                            text: root.mkcert-text;
-                                        }
+                                    // The consent's long text wraps beside its box; the text is
+                                    // the box's label, and clicking it toggles the box too.
+                                    if root.source == 1: Rectangle {
+                                        min-width: 0px;
+                                        background: Theme.card-subtle();
+                                        border-width: 1px;
+                                        border-color: Theme.border();
+                                        border-radius: Metrics.radius-sm;
 
-                                        // The consent's long text wraps beside its box; the text is
-                                        // the box's label, and clicking it toggles the box too.
-                                        Rectangle {
-                                            background: Theme.card-subtle();
-                                            border-width: 1px;
-                                            border-color: Theme.border();
-                                            border-radius: Metrics.radius-sm;
+                                        HorizontalLayout {
+                                            min-width: 0px;
+                                            padding: Metrics.space-sm;
+                                            spacing: Metrics.space-sm;
 
-                                            HorizontalLayout {
-                                                padding: Metrics.space-sm;
-                                                spacing: Metrics.space-sm;
-
-                                                consent := CheckBox {
-                                                    enabled: !root.busy && !root.asking && root.mkcert-found;
-                                                    checked <=> root.mkcert-consent;
-                                                    accessible-label: consent-text.text;
-                                                    toggled => {
-                                                        root.consent-toggled(self.checked);
-                                                    }
+                                            consent := CheckBox {
+                                                horizontal-stretch: 0;
+                                                enabled: !root.busy && !root.asking && root.mkcert-found;
+                                                checked <=> root.mkcert-consent;
+                                                accessible-label: consent-text.text;
+                                                toggled => {
+                                                    root.consent-toggled(self.checked);
                                                 }
+                                            }
+
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                alignment: center;
 
                                                 consent-text := Text {
-                                                    horizontal-stretch: 1;
-                                                    vertical-alignment: center;
+                                                    min-width: 0px;
                                                     font-size: Type.label;
                                                     color: Theme.text-primary();
                                                     wrap: word-wrap;
@@ -239,32 +243,28 @@ export component TlsWizardWindow inherits Window {
                                         }
                                     }
 
-                                    if root.source == 2: VerticalLayout {
-                                        spacing: Metrics.space-sm;
+                                    if root.source == 2: Callout {
+                                        tone: 0;
+                                        text: @tr("A certificate for 127.0.0.1 with serverAuth, ECDSA P-256/P-384 or RSA of 2048 bits and more, not signed with SHA-1, and its key (PEM).");
+                                    }
 
-                                        Callout {
-                                            tone: 0;
-                                            text: @tr("A certificate for 127.0.0.1 with serverAuth, ECDSA P-256/P-384 or RSA of 2048 bits and more, not signed with SHA-1, and its key (PEM).");
+                                    if root.source == 2: PathField {
+                                        label: @tr("Certificate chain (PEM)");
+                                        placeholder: @tr("Certificate chain (PEM)");
+                                        field-enabled: !root.busy && !root.asking;
+                                        text <=> root.chain-path;
+                                        browse => {
+                                            root.browse-chain();
                                         }
+                                    }
 
-                                        PathField {
-                                            label: @tr("Certificate chain (PEM)");
-                                            placeholder: @tr("Certificate chain (PEM)");
-                                            field-enabled: !root.busy && !root.asking;
-                                            text <=> root.chain-path;
-                                            browse => {
-                                                root.browse-chain();
-                                            }
-                                        }
-
-                                        PathField {
-                                            label: @tr("Private key (PEM)");
-                                            placeholder: @tr("Private key (PEM)");
-                                            field-enabled: !root.busy && !root.asking;
-                                            text <=> root.key-path;
-                                            browse => {
-                                                root.browse-key();
-                                            }
+                                    if root.source == 2: PathField {
+                                        label: @tr("Private key (PEM)");
+                                        placeholder: @tr("Private key (PEM)");
+                                        field-enabled: !root.busy && !root.asking;
+                                        text <=> root.key-path;
+                                        browse => {
+                                            root.browse-key();
                                         }
                                     }
                                 }
@@ -601,6 +601,7 @@ export component TlsWizardWindow inherits Window {
                             min-height: 0px;
                             message: root.confirm-text;
                             neutral: true;
+                            plain: true;
                             limit: 200px;
                         }
                     }
