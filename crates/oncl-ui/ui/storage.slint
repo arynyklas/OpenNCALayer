@@ -228,161 +228,153 @@ export component StorageDialog inherits Window {
                 SurfaceCard {
                     inner-spacing: Metrics.space-sm;
 
-                    if !root.is-token: VerticalLayout {
-                        spacing: Metrics.space-sm;
+                    if !root.is-token: FieldLabel {
+                        text: @tr("Key store file");
+                    }
 
-                        VerticalLayout {
-                            spacing: 4px;
+                    if !root.is-token: HorizontalLayout {
+                        spacing: Metrics.gap;
 
-                            FieldLabel {
-                                text: @tr("Key store file");
+                        LineEdit {
+                            text <=> root.path;
+                            accessible-label: @tr("Key store file");
+                            horizontal-stretch: 1;
+                        }
+
+                        Button {
+                            text: @tr("Browse…");
+                            clicked => {
+                                root.browse();
                             }
+                        }
+                    }
 
-                            HorizontalLayout {
-                                spacing: Metrics.gap;
+                    if !root.is-token && root.recent-stores.length > 0: FieldLabel {
+                        text: @tr("Recent key stores");
+                    }
 
-                                path-input := LineEdit {
-                                    text <=> root.path;
-                                    accessible-label: @tr("Key store file");
-                                    horizontal-stretch: 1;
+                    for item[i] in (!root.is-token ? root.recent-stores : []): Rectangle {
+                        property <bool> active: root.paths-match(item.path, root.path);
+                        min-width: 0px;
+                        border-radius: Metrics.radius-sm;
+                        border-width: row-focus.has-focus || active ? 1.5px : 1px;
+                        border-color: row-focus.has-focus ? Theme.focus-ring()
+                            : active ? Theme.accent-border()
+                            : row-touch.has-hover ? Theme.border-strong()
+                            : Theme.border();
+                        background: active ? Theme.accent-soft()
+                            : row-touch.has-hover ? Theme.card-hover()
+                            : Theme.card-subtle();
+
+                        row-focus := FocusScope {
+                            accessible-role: list-item;
+                            accessible-label: item.subtitle.is-empty ? item.title : item.title + ", " + item.subtitle;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: active;
+                            accessible-item-index: i;
+                            accessible-item-count: root.recent-stores.length;
+                            accessible-action-default => {
+                                root.recent-chosen(i);
+                                password-input.focus();
+                            }
+                            key-pressed(event) => {
+                                if event.text == Key.Return || event.text == " " {
+                                    root.recent-chosen(i);
+                                    password-input.focus();
+                                    return accept;
                                 }
-
-                                Button {
-                                    text: @tr("Browse…");
-                                    clicked => {
-                                        root.browse();
-                                    }
+                                if root.can-remove-recent && event.text == Key.Delete {
+                                    password-input.focus();
+                                    root.remove-recent(i);
+                                    return accept;
                                 }
+                                reject
                             }
                         }
 
-                        if root.recent-stores.length > 0: VerticalLayout {
-                            spacing: 4px;
+                        // Full-card hit target behind the content and trailing remove button.
+                        row-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.recent-chosen(i);
+                                password-input.focus();
+                            }
+                        }
 
-                            FieldLabel {
-                                text: @tr("Recent key stores");
+                        HorizontalLayout {
+                            min-width: 0px;
+                            spacing: Metrics.space-xs;
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                alignment: center;
+                                spacing: 2px;
+
+                                Text {
+                                    min-width: 0px;
+                                    text: item.title;
+                                    font-size: Type.label;
+                                    font-weight: active ? 700 : 600;
+                                    color: active ? Theme.accent-text() : Theme.text-primary();
+                                    overflow: elide;
+                                }
+
+                                if !item.subtitle.is-empty: Text {
+                                    min-width: 0px;
+                                    text: item.subtitle;
+                                    font-size: Type.caption;
+                                    color: Theme.text-secondary();
+                                    overflow: elide;
+                                }
                             }
 
-                            for item[i] in root.recent-stores: Rectangle {
-                                property <bool> active: root.paths-match(item.path, root.path);
-                                min-width: 0px;
-                                border-radius: Metrics.radius-sm;
-                                border-width: row-focus.has-focus || active ? 1.5px : 1px;
-                                border-color: row-focus.has-focus ? Theme.focus-ring()
-                                    : active ? Theme.accent-border()
-                                    : row-touch.has-hover ? Theme.border-strong()
-                                    : Theme.border();
-                                background: active ? Theme.accent-soft()
-                                    : row-touch.has-hover ? Theme.card-hover()
-                                    : Theme.card-subtle();
+                            if root.can-remove-recent: VerticalLayout {
+                                alignment: center;
 
-                                row-focus := FocusScope {
-                                    accessible-role: list-item;
-                                    accessible-label: item.subtitle.is-empty ? item.title : item.title + ", " + item.subtitle;
-                                    accessible-item-selectable: true;
-                                    accessible-item-selected: active;
-                                    accessible-item-index: i;
-                                    accessible-item-count: root.recent-stores.length;
-                                    accessible-action-default => {
-                                        root.recent-chosen(i);
-                                        password-input.focus();
-                                    }
-                                    key-pressed(event) => {
-                                        if event.text == Key.Return || event.text == " " {
-                                            root.recent-chosen(i);
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: Metrics.radius-sm;
+                                    border-width: rm-focus.has-focus ? 1.5px : 0px;
+                                    border-color: Theme.focus-ring();
+                                    background: rm-touch.has-hover ? Theme.danger-bg() : transparent;
+
+                                    rm-focus := FocusScope {
+                                        accessible-role: button;
+                                        accessible-label: @tr("Remove from recent") + ": " + item.title;
+                                        accessible-action-default => {
                                             password-input.focus();
-                                            return accept;
-                                        }
-                                        if root.can-remove-recent && event.text == Key.Delete {
-                                            path-input.focus();
                                             root.remove-recent(i);
-                                            return accept;
                                         }
-                                        reject
-                                    }
-                                }
-
-                                // Full-card hit target behind the content and trailing remove button.
-                                row-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.recent-chosen(i);
-                                        password-input.focus();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    min-width: 0px;
-                                    spacing: Metrics.space-xs;
-                                    padding-left: 10px;
-                                    padding-right: 6px;
-                                    padding-top: 6px;
-                                    padding-bottom: 6px;
-
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        min-width: 0px;
-                                        alignment: center;
-                                        spacing: 2px;
-
-                                        NameText {
-                                            text: item.title;
-                                            font-size: Type.label;
-                                            font-weight: active ? 700 : 600;
-                                            color: active ? Theme.accent-text() : Theme.text-primary();
-                                        }
-
-                                        if !item.subtitle.is-empty: NameText {
-                                            text: item.subtitle;
-                                            font-size: Type.caption;
-                                            color: Theme.text-secondary();
+                                        key-pressed(event) => {
+                                            if event.text == Key.Return || event.text == " " {
+                                                password-input.focus();
+                                                root.remove-recent(i);
+                                                return accept;
+                                            }
+                                            reject
                                         }
                                     }
 
-                                    if root.can-remove-recent: VerticalLayout {
-                                        alignment: center;
-
-                                        Rectangle {
-                                            width: 24px;
-                                            height: 24px;
-                                            border-radius: Metrics.radius-sm;
-                                            border-width: rm-focus.has-focus ? 1.5px : 0px;
-                                            border-color: Theme.focus-ring();
-                                            background: rm-touch.has-hover ? Theme.danger-bg() : transparent;
-
-                                            rm-focus := FocusScope {
-                                                accessible-role: button;
-                                                accessible-label: @tr("Remove from recent") + ": " + item.title;
-                                                accessible-action-default => {
-                                                    path-input.focus();
-                                                    root.remove-recent(i);
-                                                }
-                                                key-pressed(event) => {
-                                                    if event.text == Key.Return || event.text == " " {
-                                                        path-input.focus();
-                                                        root.remove-recent(i);
-                                                        return accept;
-                                                    }
-                                                    reject
-                                                }
-                                            }
-
-                                            rm-touch := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    path-input.focus();
-                                                    root.remove-recent(i);
-                                                }
-                                            }
-
-                                            CrossIcon {
-                                                x: (parent.width - self.width) / 2;
-                                                y: (parent.height - self.height) / 2;
-                                                width: 11px;
-                                                height: 11px;
-                                                stroke-color: rm-touch.has-hover || rm-focus.has-focus ? Theme.danger-fg() : Theme.text-muted();
-                                            }
+                                    rm-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            password-input.focus();
+                                            root.remove-recent(i);
                                         }
+                                    }
+
+                                    CrossIcon {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        width: 11px;
+                                        height: 11px;
+                                        stroke-color: rm-touch.has-hover || rm-focus.has-focus ? Theme.danger-fg() : Theme.text-muted();
                                     }
                                 }
                             }

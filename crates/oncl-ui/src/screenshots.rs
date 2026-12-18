@@ -516,7 +516,7 @@ fn workspace_screenshots() {
         ui.set_recent_stores(ModelRc::new(VecModel::from(vec![
             RecentStoreRow {
                 title: "ТЕСТОВ ТЕСТ".into(),
-                subtitle: "ТОО «Акме» · 01.03.2026 – 01.03.2027".into(),
+                subtitle: "ТОО «Акме Инжиниринг и Информационные Технологии Казахстан» · 01.03.2026 – 01.03.2027".into(),
                 path: "keys/GOST512_corp.p12".into(),
             },
             RecentStoreRow {
@@ -531,7 +531,7 @@ fn workspace_screenshots() {
             },
         ])));
         ui.show().unwrap();
-        save(&last, 520, 560, "storage-recent-ru");
+        save(&last, 520, 720, "storage-recent-ru");
         ui.hide().unwrap();
     }
 
