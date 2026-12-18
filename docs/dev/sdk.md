@@ -37,8 +37,8 @@ oncl-core = { path = "OpenNCALayer/crates/oncl-core", features = ["full"] }
 | `xml` | 98 | + oncl-xml |
 | `pdf` | 98 | + oncl-pdf |
 | `jose` | 100 | (новых `oncl-*` нет; добавляет base64, serde, serde_json) |
-| `plugins` (включает `xml`) | 152 | + oncl-flows, oncl-pdk, oncl-plugin, oncl-protocol, oncl-token, oncl-xml |
-| `full` | 153 | всё перечисленное, + oncl-pdf |
+| `plugins` (включает `xml`) | 153 | + oncl-flows, oncl-pdf, oncl-pdk, oncl-plugin, oncl-protocol, oncl-token, oncl-xml |
+| `full` | 153 | всё перечисленное |
 
 Ни один набор не содержит Slint, winit, tokio, axum, hyper, velopack, tray-icon, rfd, webbrowser, а также `oncl-ui`, `oncl-desktop`, `oncl-api`, `oncl-server`, `oncl-cli`, `openncalayer`, `oncl-nmhost` и `oncl-winreg`; если какой-то из них появится, `cargo xtask sdk closure` завершится ошибкой. `oncl-update` в `full` не входит. Он подключается только через собственную feature `distribution` крейта `oncl-plugin` (хранилище пакетов плагинов), которую потребитель включает отдельно; её тесты и место в цепочке публикации описаны ниже.
 
@@ -241,9 +241,9 @@ Core выполняет три шага в указанном порядке (`d
 
 - Версия общая для всех крейтов SDK и приложений (`[workspace.package]`). У плагинов свои версии.
 - До 1.0 (`0.1.0-alpha.N`) любая альфа может ломать публичный API любого крейта SDK. Каждая поломка требует повышения версии и заметки о миграции ниже. Внутренние модули не становятся стабильным контрактом только потому, что они `pub` внутри workspace.
-- Версия SDK в момент изменения равна следующей невыпущенной версии; её берут из тегов и манифестов, а не угадывают. Версия `[workspace.package]` в этом дереве — `0.1.3-beta.3`; предыдущий
-  выпущенный тег — `v0.1.3-beta.2`.
-  При повышении меняются вместе: `[workspace.package] version`, закрепления `=<версия>` цепочки SDK в `[workspace.dependencies]` (нужны для `cargo package`), четыре встроенных `plugin.toml` (`version`, `min_core`), lock-файлы (`Cargo.lock`, `plugins/Cargo.lock`, `crates/oncl-pdk/example/Cargo.lock`) и строка статуса в README, если в ней указан выпуск. Закрепление, расходящееся с версией workspace, делает весь workspace неразрешимым (`failed to select a version for the requirement oncl-gost = "=0.1.3-beta.3"`), так что забытое закрепление в выпуск не попадёт.
+- Версия SDK в момент изменения равна следующей невыпущенной версии; её берут из тегов и манифестов, а не угадывают. Версия `[workspace.package]` в этом дереве — `0.1.4-beta.1`; предыдущий
+  выпущенный тег — `v0.1.3`.
+  При повышении меняются вместе: `[workspace.package] version`, закрепления `=<версия>` цепочки SDK в `[workspace.dependencies]` (нужны для `cargo package`), четыре встроенных `plugin.toml` (`version`, `min_core`), lock-файлы (`Cargo.lock`, `plugins/Cargo.lock`, `crates/oncl-pdk/example/Cargo.lock`) и строка статуса в README, если в ней указан выпуск. Закрепление, расходящееся с версией workspace, делает весь workspace неразрешимым (`failed to select a version for the requirement oncl-gost = "=0.1.4-beta.1"`), так что забытое закрепление в выпуск не попадёт.
 
 Заметки о миграции:
 
@@ -262,7 +262,8 @@ Core выполняет три шага в указанном порядке (`d
 | 0.1.2 → 0.1.3-beta.1 | Несовместимо меняется публичный API `oncl-plugin` (feature `distribution`): `Store::install` принимает издателя, у `Installed` и `StoreState` новые поля. `oncl-flows` удаляет feature `testing` и её модуль `testing` (`Step`, `ScriptedPrompter`, `MemoryRecentPath`). В `oncl-update` добавлены `choose_installed` и методы каталога для записанного издателя, удалены тестовые feature `testing` и модуль `tuf::testing`. В `oncl-registry` вариант `View::Native` заменён на `View::Wow64`, чтение идёт в 64-битном представлении, пути с NUL и пустые пути записи и удаления отклоняются. См. «Переход с 0.1.2 на 0.1.3». |
 | 0.1.3-beta.1 → 0.1.3-beta.2 | Крейт `oncl-registry` уходит из SDK: `oncl-pki` сам читает прокси «Свойств браузера» для `ProxySetting::System` (поведение прежнее), а обёртка над реестром переименована во внутренний крейт `oncl-winreg` программ для Windows, не входящий в SDK. Цепочка SDK — 11 крейтов. `oncl-core` удаляет feature `testing` и её конструкторы `PluginUse::for_tests`, `ApprovedUse::for_tests`, `PluginApproval::for_tests` и `KeyUseEvent::with_plugin_ticket_for_tests`. `oncl-pki` удаляет feature `testing` с тестовыми службами (`tsp::{MockTsa, MockTamper}`, `ocsp::{MockOcsp, OcspTamper}`, `crl::MockCrl`, `http::RouteTransport`, `testing::{TestCertSpec, issue_cert}`) и каталог `testing-data/`; `oncl-xml` и `oncl-pdf` — свои feature `testing`, которые её включали. См. «Переход с 0.1.2 на 0.1.3». |
 | 0.1.3-beta.2 → 0.1.3-beta.3 | Несовместимо меняется публичный API `oncl-pdk`: `guest::data::sign_xml` принимает новый `abi::DataSignXmlArgs` вместо `SignXmlArgs` — те же `handle`, `xml`, `element`, `parent` и необязательное поле `output: Option<XmlOutput>` с формой подписанного документа. Вызов исправляется заменой типа аргумента и `output: None`, при котором документ пишется как раньше. Импорт `data_sign_xml` принимает и прежнюю кодировку `SignXmlArgs`, так что собранные модули не ломаются. У остальных крейтов SDK меняется только номер версии. |
-| 0.1.3 → Unreleased | Несовместимо меняется публичный API `oncl-flows`: у `StoragePrompt` появились поля `recent_key_stores` и `remove_recent`, добавлены `RecentKeyStore`, `RecentKeyStoreRemover`, `MAX_RECENT_KEYSTORES` и методы по умолчанию у `RecentPathStore`. См. «Изменения после 0.1.3». |
+| 0.1.3-beta.3 → 0.1.3 | Публичный API крейтов SDK не меняется: `0.1.3` собирается из коммита `0.1.3-beta.3`. |
+| 0.1.3 → 0.1.4-beta.1 | Несовместимо меняется публичный API `oncl-flows` (поля `recent_key_stores` и `remove_recent` у `StoragePrompt`), `oncl-xml` (поле `multi_signable` у `XmlSignProfile`) и `oncl-pdk` (вариант `abi::Import::DataSignAdes`, `Import::ALL` теперь 72 элемента). Добавлены `RecentKeyStore`, `RecentKeyStoreRemover`, `MAX_RECENT_KEYSTORES` и методы по умолчанию у `RecentPathStore` в `oncl-flows`, `PdfSignProfile::{reason, signer_name, with_reason, with_signer_name}` и `ades::all_signature_cms` в `oncl-pdf`, `XmlSignProfile::with_multi_signable` в `oncl-xml`, типы и функция `data::sign_ades` в `oncl-pdk`. `oncl-plugin` теперь зависит от `oncl-pdf`. См. «Переход с 0.1.3 на 0.1.4». |
 
 ### Переход с 0.1.1 на 0.1.2
 
@@ -333,16 +334,23 @@ Core выполняет три шага в указанном порядке (`d
 
 Что добавлено в `oncl-plugin` (feature `distribution`): `TryFrom<&DeclaredCapabilities> for Capabilities` (правила таблицы `[capabilities]` манифеста, без `builtin`); `PluginModules::builtin_modules`; у `Store` методы `set_publisher`, `set_declined_replacement`, `replace` (порт заменяется плагином издателя одной записью состояния, файлы порта удаляются после неё; уже установленный плагин не заменяет порт, `AlreadyExists`), `prune_files` (удаляет пакеты и настройки, которых нет у установленных плагинов и которые не менялись дольше `Store::PRUNE_AFTER`, 10 минут; настройки встроенных модулей остаются), `save_publishers`, `load_publishers`, `save_role`, `load_role` и `prune_roles` (файлы `<data>/plugins/catalog/publishers.json` и `<data>/plugins/catalog/roles/pub-<имя>.json`). `Store::remove` порта забывает и отказ от его замены.
 
-### Изменения после 0.1.3
+### Переход с 0.1.3 на 0.1.4
 
-Что перестанет собираться в `oncl-flows` и как это исправить:
+Сравнение с `v0.1.3`. Несовместимо меняется публичный API `oncl-flows`, `oncl-xml` и `oncl-pdk`; в `oncl-pdf` добавлены новые поля и функции; `oncl-plugin` теперь зависит от `oncl-pdf`. У остальных крейтов SDK меняется только номер версии.
 
-- У `StoragePrompt` появились два публичных поля: `recent_key_stores: Vec<RecentKeyStore>` (список последних файловых хранилищ для быстрого выбора, не больше `MAX_RECENT_KEYSTORES`) и `remove_recent: Option<RecentKeyStoreRemover>` (обработчик удаления записи из списка в диалоге). В литералах `StoragePrompt` задайте `recent_key_stores: Vec::new()` и `remove_recent: None`, чтобы сохранить прежнее поведение.
+Что перестанет собираться и как это исправить:
 
-Что добавлено в `oncl-flows`:
+- `oncl-flows`: у `StoragePrompt` появились два публичных поля: `recent_key_stores: Vec<RecentKeyStore>` (список последних файловых хранилищ для быстрого выбора, не больше `MAX_RECENT_KEYSTORES`) и `remove_recent: Option<RecentKeyStoreRemover>` (обработчик удаления записи из списка в диалоге). В литералах `StoragePrompt` задайте `recent_key_stores: Vec::new()` и `remove_recent: None`, чтобы сохранить прежнее поведение.
+- `oncl-xml`: у `XmlSignProfile` появилось публичное поле `multi_signable: bool` (по умолчанию `false`). В литералах `XmlSignProfile` без `..XmlSignProfile::default()` добавьте `multi_signable: false`.
+- `oncl-pdk`: у `abi::Import` появился вариант `DataSignAdes` (импорт `data_sign_ades`, право `Capability::Builtin`, `since() == 0.1.4-beta.1`), а `Import::ALL` теперь содержит 72 элемента вместо 71. В исчерпывающем `match` по `Import` добавьте ветку для `Import::DataSignAdes`.
 
-- тип `RecentKeyStore` (путь к файлу, вид хранилища и для `PKCS12` необязательные публичные сведения сертификата — CN, организация и срок действия; конструкторы `from_path`, `from_opened`, `from_cert_info`, проверки `is_supported` и `has_details`), тип `RecentKeyStoreRemover` и константа `MAX_RECENT_KEYSTORES` (5);
-- у трейта `RecentPathStore` методы по умолчанию `load_recent`, `save_recent` и `remove_recent`. Существующие реализации `RecentPathStore` продолжают собираться без изменений: `load_recent` оборачивает `load` в запись `PKCS12`, `save_recent` вызывает `save`, а `remove_recent` ничего не делает.
+Что добавлено:
+
+- `oncl-flows`: тип `RecentKeyStore` (путь к файлу, вид хранилища и для `PKCS12` необязательные публичные сведения сертификата — CN, организация и срок действия; конструкторы `from_path`, `from_opened`, `from_cert_info`, проверки `is_supported` и `has_details`), тип `RecentKeyStoreRemover` и константа `MAX_RECENT_KEYSTORES` (5); у трейта `RecentPathStore` методы по умолчанию `load_recent`, `save_recent` и `remove_recent` (существующие реализации продолжают собираться без изменений: `load_recent` оборачивает `load` в запись `PKCS12`, `save_recent` вызывает `save`, а `remove_recent` ничего не делает).
+- `oncl-pdf`: необязательные поля `reason: Option<String>` и `signer_name: Option<String>` и методы `PdfSignProfile::with_reason` и `PdfSignProfile::with_signer_name` для записи `/Reason` и `/Name` в словарь подписи (литералы не затронуты: у структуры уже есть приватные поля); функция `oncl_pdf::ades::all_signature_cms` для извлечения DER CMS всех подписей документа; при подписи PAdES уровней B и T (`oncl_pdf::ades::sign`, в том числе в режиме добавления `PdfSignMode::Add`) с `ValidationPolicy::OfflineReport` внутренняя пред- и постпроверка допускает отсутствие статуса отзыва (отдельная проверка `verify_source` по-прежнему возвращает `Verdict::Indeterminate`).
+- `oncl-xml`: метод `XmlSignProfile::with_multi_signable` для последовательной множественной подписи всего документа (трансформация XPath `not(ancestor-or-self::ds:Signature)`).
+- `oncl-pdk`: в `abi` добавлены `AdesFormat`, `AdesLevel`, `AdesPlacement`, `DataSignAdesArgs`, 17 констант `cause::ADES_*` и массив `cause::ADES` (также включены в `cause::ALL`); на `wasm32` в модуле `data` добавлены `data::sign_ades` и реэкспорты этих типов.
+- `oncl-plugin`: добавлена зависимость от `oncl-pdf` (для встроенного импорта `data_sign_ades`), поэтому feature `plugins` крейта `oncl-core` теперь включает в граф зависимостей крейт `oncl-pdf`.
 
 ## 7. Цепочка SDK и проверка пакетов
 

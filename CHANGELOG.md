@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.1.4-beta.1 — 2026-12-18
+
 ### Добавлено
 
 - Диалог выбора хранилища запоминает до 5 последних файловых хранилищ (`recentKeyStores` в `settings.json`, с переносом прежнего `recentPath`): показывает владельца, организацию и срок действия сертификата для `PKCS12` (для `JKS` — только путь), позволяет быстро переключаться между ними и удалять записи из списка.
@@ -16,7 +18,7 @@
 
 ### Изменено
 
-- Библиотека для Rust (`oncl-flows`): несовместимо изменился публичный API. У `StoragePrompt` добавлены поля `recent_key_stores` и `remove_recent`, появились `RecentKeyStore`, `RecentKeyStoreRemover`, `MAX_RECENT_KEYSTORES` и методы по умолчанию `load_recent`, `save_recent` и `remove_recent` у `RecentPathStore`. Что поменять в своём коде, описано в `docs/dev/sdk.md` («Изменения после 0.1.3»).
+- Библиотека для Rust (`oncl-flows`, `oncl-xml`, `oncl-pdk`): несовместимо изменился публичный API. У `StoragePrompt` добавлены поля `recent_key_stores` и `remove_recent` (появились `RecentKeyStore`, `RecentKeyStoreRemover`, `MAX_RECENT_KEYSTORES` и методы по умолчанию `load_recent`, `save_recent` и `remove_recent` у `RecentPathStore`), у `XmlSignProfile` — поле `multi_signable`, у `oncl_pdk::abi::Import` — вариант `DataSignAdes` (с типами и функцией `data::sign_ades` для встроенного AdES-подписания). Что поменять в своём коде, описано в `docs/dev/sdk.md` («Переход с 0.1.3 на 0.1.4»).
 - Полностью обновлён интерфейс всех окон и диалогов OpenNCALayer на Slint (единая светлая и тёмная тема с высоким контрастом, тональное выделение карточек ключей и хранилищ, векторные иконки без зависимости от системных шрифтов, единые баннеры источника и действия, обновлённая боковая навигация и обзор в окне «Инструменты»).
 - `basics.sign`: если `allowedStorages` не передан, хранилище `JKS` больше не включается в список по умолчанию (как в оригинале NCALayer от 2026-12-10); при явном указании `"JKS"` оно по-прежнему принимается.
 - `accessory.getBundles`: обновлены версии основных бандлов оригинала (`NCALayerServices` 0.8.5, `knca_applet` 0.5.1, `knca_provider_util` 0.9.6).

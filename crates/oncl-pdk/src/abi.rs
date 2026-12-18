@@ -1024,7 +1024,7 @@ impl Import {
             | Import::DataStamp
             | Import::DataPageRead => "0.1.0-alpha.5",
             // AdES signing in `kz.gov.pki.knca.basics`.
-            Import::DataSignAdes => "0.1.3-beta.3",
+            Import::DataSignAdes => "0.1.4-beta.1",
         };
         semver::Version::parse(version).expect("a valid version")
     }
