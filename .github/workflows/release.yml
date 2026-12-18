@@ -915,10 +915,10 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
-      # Every release is created as a draft: the lab tests this run's installers and sets the
-      # commit status `vm-smoke`, the macOS smoke runs, and the maintainer publishes the
-      # draft once both are green (docs/dev/release.md). Only a version with a suffix is
-      # marked a pre-release.
+      # Every release is created as a draft: the macOS smoke runs (and for `stable`
+      # releases the lab tests this run's installers and sets `vm-smoke`), and the
+      # maintainer publishes the draft once the required checks are green
+      # (docs/dev/release.md). Only a version with a suffix is marked a pre-release.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
