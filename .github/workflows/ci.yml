@@ -46,7 +46,7 @@ jobs:
   # - a pull request: the Rust jobs unless it changes documentation only; the packaging jobs
   #   and `builtins-x86` only if it changes what they build from (the app and xtask code,
   #   Cargo files, the toolchain, .cargo/, the workflows); one macOS job (`test-macos`).
-  # `fmt`, `privacy`, `index` and `actionlint` run on every run.
+  # `fmt`, `privacy`, `index`, `actionlint` and `docs` run on every run.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -164,6 +164,22 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color .github/workflows/*.yml
 
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: ./.github/actions/pinned-toolchains
+      # xtask's build, saved by `prepare`.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux-dev
+          save-if: false
+      - name: Check documentation links and structure
+        run: cargo xtask docs-check
+
   deny:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -196,7 +212,7 @@ jobs:
       - name: Install toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - uses: ./.github/actions/pinned-toolchains
-      # xtask's build, shared by the Linux jobs that build only xtask (privacy, site,
+      # xtask's build, shared by the Linux jobs that build only xtask (privacy, docs, site,
       # extension, tokens-vpcd); this job alone saves it.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -1118,6 +1134,7 @@ jobs:
       - privacy
       - index
       - actionlint
+      - docs
       - deny
       - prepare
       - clippy
@@ -1179,7 +1196,7 @@ jobs:
             esac
           }
           expect changes true
-          for job in fmt privacy index actionlint; do expect "$job" true; done
+          for job in fmt privacy index actionlint docs; do expect "$job" true; done
           for job in deny prepare clippy clippy-windows test-build test no-markers linux-checks \
             tokens-vpcd extension ext-e2e; do
             expect "$job" "$RUST"

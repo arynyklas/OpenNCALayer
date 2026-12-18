@@ -30,6 +30,7 @@
 - [`platform-interop.md`](dev/platform-interop.md): независимая матрица совместимости платформы.
 - [`platform-acceptance.md`](dev/platform-acceptance.md): приёмочная проверка на документах до 1 ГиБ.
 - [`upstream-watch.md`](dev/upstream-watch.md): наблюдатель за оригиналом.
+- [`publishers.md`](dev/publishers.md): как собрать и выпустить плагин стороннего издателя.
 - [`winget.md`](dev/winget.md): манифест WinGet и его подача.
 - [`winget-installer.md`](dev/winget-installer.md): установщик для WinGet.
 
@@ -43,6 +44,7 @@
 - [`tokens.md`](design/tokens.md): аппаратные токены и удостоверение личности.
 - [`update-index.md`](design/update-index.md): формат и правила индекса обновлений.
 - [`tuf.md`](design/tuf.md): как защищены обновления (TUF).
+- [`publishers.md`](design/publishers.md): сторонние издатели плагинов и делегированные роли TUF.
 
 ## Оригинальный NCALayer (`original/`)
 

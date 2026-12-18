@@ -44,6 +44,7 @@ Rough dependency direction: `openncalayer`/`oncl-server`/`oncl-cli` -> `oncl-api
 | `updates/v1/`, `tuf/v1/` | Published update indexes and TUF repository |
 | `deploy/` | Server deployment files |
 | `docs/user`, `docs/dev`, `docs/design`, `docs/original` | Docs by audience; index in `docs/README.md` |
+| `scripts/` | Local developer and verification helper scripts |
 | `.github/` | Workflows, templates |
 
 ## Commands
@@ -55,11 +56,13 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo deny check
 cargo xtask licenses --check
 cargo xtask privacy
+cargo xtask docs-check
 cargo test -p <crate>
 ```
 
 - Plugin ports have their own workspace: `cargo fmt --manifest-path plugins/Cargo.toml --all --check`.
 - Changing `updates/` or `tuf/`: `cargo xtask index check updates/v1 --offline --base origin/main` and `cargo xtask tuf check --no-timestamp --base origin/main`.
+- UI changes (`oncl-ui` / `.slint`): run `cargo test -p oncl-ui --lib screenshots -- --ignored --test-threads=1` (or `scripts/ui-smoke.ps1`).
 - Run `cargo xtask privacy` before every push. It rejects drive-letter paths, recorder transcripts and test-CA certificates in code, docs and commit messages.
 
 ## Test prerequisites
@@ -95,6 +98,20 @@ cargo test -p <crate>
 - Docs: Russian, simple words, task first. See `.agents/skills/docs-style/SKILL.md`.
 - Tests name a real failure mode; no tests that grep source text.
 
+## Verification and review
+
+- After any `oncl-ui` / `.slint` change, run `scripts/ui-smoke.ps1` (or the offscreen `oncl-ui` screenshot suite) and visually inspect the rendered PNGs in `target/screenshots/` before reporting done.
+- For multi-file, security-sensitive, or complex changes, run an independent review loop if available, and pass `rust-skills` to Rust subagents; for Slint UI PRs, run UI review skills if available.
+- Never trust claims in GitHub issues or external PRs blindly — verify them against code and tests first.
+- If a gitignored `.agents/LOCAL.md` exists in the checkout, read it for machine-local environment constraints.
+
 ## Skills
 
-`.agents/skills/release`, `.agents/skills/plugin-port`, `.agents/skills/docs-style`.
+Read the matching skill before starting work in its area:
+
+| Skill | Read when |
+|---|---|
+| `.agents/skills/docs-style` | Writing or editing `docs/`, `README.md`, `CONTRIBUTING.md`, or `CHANGELOG.md` |
+| `.agents/skills/plugin-port` | Adding or changing a port of an original NCALayer plugin under `plugins/<short>` |
+| `.agents/skills/release` | Preparing or checking a release, update-index PR, index renewal, or revocation |
+| `.agents/skills/triage` | Triaging GitHub issues, reviewing external PRs, or drafting community replies |

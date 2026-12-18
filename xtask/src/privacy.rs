@@ -3,6 +3,8 @@
 //! Structure checks, always:
 //! - no transcript files (`*.jsonl`, `*.jsonl.zst` outside `target/`, except
 //!   [`TRANSCRIPT_FILE_EXCEPTIONS`]);
+//! - no tracked scratch files (root-level `*.png`, `smoke-*.md`, `*-status.md`,
+//!   `kk-review*`, `.agents/LOCAL.md`, or paths under `.upskill/`);
 //! - no text with a transcript header;
 //! - no paths with a drive letter, except the test literals listed per file in
 //!   [`MACHINE_PATH_EXCEPTIONS`];
@@ -222,6 +224,8 @@ pub const TEST_CA_EXCEPTIONS: &[(&str, &str)] = &[
 pub enum Rule {
     /// `*.jsonl` or `*.jsonl.zst` outside `target/`.
     TranscriptFile,
+    /// A temporary or internal scratch file that must not be tracked.
+    ScratchFile,
     /// A transcript header in the text.
     TranscriptText,
     /// A path with a drive letter that no exception allows.
@@ -236,6 +240,7 @@ impl fmt::Display for Rule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Rule::TranscriptFile => "transcript file (*.jsonl, *.jsonl.zst outside target/)",
+            Rule::ScratchFile => "scratch or temporary file",
             Rule::TranscriptText => "transcript header",
             Rule::MachinePath => "path with a drive letter",
             Rule::TestNcaCertificate => "certificate issued by an NCA test CA",
@@ -769,6 +774,9 @@ impl<'a> Scanner<'a> {
         {
             out.push(finding(place, None, Rule::TranscriptFile));
         }
+        if is_scratch_path(path) {
+            out.push(finding(place, None, Rule::ScratchFile));
+        }
         if self.denylist.is_some_and(|d| d.matches(path)) {
             out.push(finding(place, None, Rule::Denylist));
         }
@@ -902,6 +910,26 @@ fn finding(place: &Place, line: Option<usize>, rule: Rule) -> Finding {
         line,
         rule,
     }
+}
+
+/// Whether `path` is a temporary or internal scratch file: a root-level `*.png`, a
+/// review/status dump (`smoke-*.md`, `*-status.md`, `kk-review*`), `.agents/LOCAL.md`, or
+/// anything in or named `.upskill`.
+fn is_scratch_path(path: &str) -> bool {
+    let normalized = path.replace('\\', "/").to_ascii_lowercase();
+    if normalized == ".agents/local.md" || normalized.split('/').any(|seg| seg == ".upskill") {
+        return true;
+    }
+    let (dir, basename) = match normalized.rsplit_once('/') {
+        Some((dir, base)) => (Some(dir), base),
+        None => (None, normalized.as_str()),
+    };
+    if dir.is_none() && basename.ends_with(".png") {
+        return true;
+    }
+    (basename.starts_with("smoke-") && basename.ends_with(".md"))
+        || basename.ends_with("-status.md")
+        || basename.starts_with("kk-review")
 }
 
 /// 1-based line of `offset`.

@@ -55,16 +55,45 @@ fn out_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots")
 }
 
-/// Draws the last created window at `width` × `height` into `<out>/<name>.png`.
-fn save(last: &Last, width: u32, height: u32, name: &str) {
-    let window = last.borrow().clone().expect("a window");
-    window.set_size(PhysicalSize::new(width, height));
-    slint::platform::update_timers_and_animations();
-    let mut pixels = vec![Rgb8Pixel::default(); (width * height) as usize];
-    window.request_redraw();
-    window.draw_if_needed(|renderer| {
-        renderer.render(&mut pixels, width as usize);
-    });
+/// Verifies that a rendered screenshot buffer is non-empty, contains at least two distinct
+/// pixel colors, and has non-zero luminance variance so silent blank renders fail the test.
+fn assert_non_blank(pixels: &[Rgb8Pixel], name: &str) {
+    assert!(
+        !pixels.is_empty(),
+        "screenshot {name} rendered blank/uniform: pixel buffer is empty"
+    );
+    let first = pixels[0];
+    let has_distinct_color = pixels
+        .iter()
+        .any(|p| p.r != first.r || p.g != first.g || p.b != first.b);
+    assert!(
+        has_distinct_color,
+        "screenshot {name} rendered blank/uniform: single solid color rgb({}, {}, {})",
+        first.r, first.g, first.b
+    );
+
+    let luma = |p: Rgb8Pixel| -> f64 {
+        f64::from(2126 * u32::from(p.r) + 7152 * u32::from(p.g) + 722 * u32::from(p.b))
+    };
+    let count = pixels.len() as f64;
+    let mean = pixels.iter().copied().map(luma).sum::<f64>() / count;
+    let variance = pixels
+        .iter()
+        .copied()
+        .map(|p| {
+            let d = luma(p) - mean;
+            d * d
+        })
+        .sum::<f64>()
+        / count;
+    assert!(
+        variance > 0.0,
+        "screenshot {name} rendered blank/uniform: zero luminance variance"
+    );
+}
+
+fn write_png(pixels: &[Rgb8Pixel], width: u32, height: u32, name: &str) {
+    assert_non_blank(pixels, name);
     let path = out_dir().join(format!("{name}.png"));
     let file = std::fs::File::create(&path).unwrap();
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
@@ -77,6 +106,19 @@ fn save(last: &Last, width: u32, height: u32, name: &str) {
         .write_image_data(&bytes)
         .unwrap();
     println!("{}", path.display());
+}
+
+/// Draws the last created window at `width` × `height` into `<out>/<name>.png`.
+fn save(last: &Last, width: u32, height: u32, name: &str) {
+    let window = last.borrow().clone().expect("a window");
+    window.set_size(PhysicalSize::new(width, height));
+    slint::platform::update_timers_and_animations();
+    let mut pixels = vec![Rgb8Pixel::default(); (width * height) as usize];
+    window.request_redraw();
+    window.draw_if_needed(|renderer| {
+        renderer.render(&mut pixels, width as usize);
+    });
+    write_png(&pixels, width, height, name);
 }
 
 #[test]
@@ -747,25 +789,21 @@ fn workspace_screenshots() {
 
 /// Renders the current window without resizing it (so an open `PopupWindow` stays open).
 fn save_as_is(last: &Last, width: u32, height: u32, name: &str) {
+    use slint::platform::WindowAdapter as _;
+
     let window = last.borrow().clone().expect("a window");
+    assert_eq!(
+        window.size(),
+        PhysicalSize::new(width, height),
+        "screenshot {name}: window must already be sized to {width}x{height} before save_as_is"
+    );
     slint::platform::update_timers_and_animations();
     let mut pixels = vec![Rgb8Pixel::default(); (width * height) as usize];
     window.request_redraw();
     window.draw_if_needed(|renderer| {
         renderer.render(&mut pixels, width as usize);
     });
-    let path = out_dir().join(format!("{name}.png"));
-    let file = std::fs::File::create(&path).unwrap();
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
-    encoder.set_color(png::ColorType::Rgb);
-    encoder.set_depth(png::BitDepth::Eight);
-    let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(&bytes)
-        .unwrap();
-    println!("{}", path.display());
+    write_png(&pixels, width, height, name);
 }
 
 /// Dark-mode, popup, mkcert, expanded-settings, and busy-workspace screenshots verifying every
@@ -776,7 +814,8 @@ fn save_as_is(last: &Last, width: u32, height: u32, name: &str) {
 #[ignore = "writes screenshots to target/screenshots"]
 fn dark_and_popup_screenshots() {
     use crate::ui::{
-        AboutWindow, Palette, StorageDialog, StorageRow, TlsWizardWindow, WorkspaceWindow,
+        AboutWindow, Palette, RecentStoreRow, StorageDialog, StorageRow, TlsWizardWindow,
+        WorkspaceWindow,
     };
     use slint::private_unstable_api::re_exports::ColorScheme;
     use slint::{ModelRc, SharedString, StandardListViewItem, VecModel};
@@ -929,5 +968,153 @@ fn dark_and_popup_screenshots() {
         ui.hide().unwrap();
     }
 
+    // 9. Light-mode StorageDialog in authenticate mode with AboutSlint popup open.
+    {
+        let ui = StorageDialog::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(ColorScheme::Light);
+        select_language(Locale::Ru);
+        ui.set_origin("https://idp.egov.kz".into());
+        ui.set_authenticate(true);
+        ui.set_storages(ModelRc::new(VecModel::from(vec![
+            StorageRow {
+                label: "PKCS12 (файл ключа)".into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Kaztoken".into(),
+                supported: false,
+                token: true,
+            },
+        ])));
+        ui.set_selected(0);
+        ui.set_path("keys/GOST512_auth_test.p12".into());
+        ui.show().unwrap();
+        // Lay out at the target size before opening the popup so `PopupWindow` binds to it.
+        let window = last.borrow().clone().expect("a window");
+        window.set_size(PhysicalSize::new(520, 480));
+        slint::platform::update_timers_and_animations();
+        let mut scratch = vec![Rgb8Pixel::default(); 520 * 480];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut scratch, 520);
+        });
+
+        ui.invoke_open_about();
+        save_as_is(&last, 520, 480, "light-storage-auth-about-popup");
+        ui.hide().unwrap();
+    }
+
+    // 10 & 11. StorageDialog with 5 long-label recent stores and an active error callout
+    // in both Light and Dark themes to catch elision and overflow regressions.
+    for (scheme, name) in [
+        (ColorScheme::Light, "storage-recent-long-light"),
+        (ColorScheme::Dark, "dark-storage-recent-long"),
+    ] {
+        let ui = StorageDialog::new().unwrap();
+        ui.global::<Palette>().set_color_scheme(scheme);
+        select_language(Locale::Ru);
+        ui.set_origin("https://esf.gov.kz".into());
+        ui.set_authenticate(false);
+        ui.set_storages(ModelRc::new(VecModel::from(vec![
+            StorageRow {
+                label: "Файл PKCS#12 (.p12, .pfx)".into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Файл Java KeyStore (.jks)".into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Kaztoken".into(),
+                supported: false,
+                token: true,
+            },
+        ])));
+        ui.set_selected(0);
+        ui.set_path(
+            "keys/organizations/very_long_organization_name_2026_gost512_signing_primary.p12"
+                .into(),
+        );
+        ui.set_can_remove_recent(true);
+        ui.set_recent_stores(ModelRc::new(VecModel::from(vec![
+            RecentStoreRow {
+                title: "АБДУРАХМАНОВ МУХАММЕД-АЛИ КОНСТАНТИНОВИЧ".into(),
+                subtitle: "ТОО «Научно-Производственное Объединение Информационных Систем и Цифровых Технологий Казахстан» · 01.03.2026 – 01.03.2027".into(),
+                path: "keys/organizations/very_long_organization_name_2026_gost512_signing_primary.p12".into(),
+            },
+            RecentStoreRow {
+                title: "КАСЫМЖОМАРТОВА АЙГЕРИМ БАКЫТЖАНОВНА".into(),
+                subtitle: "АО «Республиканский Центр Электронного Документооборота и Удостоверяющих Сервисов» · 15.01.2026 – 15.01.2027".into(),
+                path: "keys/organizations/central_accounting_department_archive_2026_gost512_auth.p12".into(),
+            },
+            RecentStoreRow {
+                title: "ТЕСТОВ ТЕСТ ТЕСТОВИЧ (ЛИЧНЫЙ КЛЮЧ ПОДПИСИ)".into(),
+                subtitle: "keys/personal/backup_copies/very_long_personal_qualified_signature_key_2026.p12 · 10.02.2026 – 10.02.2027".into(),
+                path: "keys/personal/backup_copies/very_long_personal_qualified_signature_key_2026.p12".into(),
+            },
+            RecentStoreRow {
+                title: "СУЛЕЙМЕНОВ ДАУЛЕТХАН ЕРМЕКОВИЧ".into(),
+                subtitle: "Филиал ТОО «Международная Логистическая и Торговая Компания Север-Юг» в г. Алматы · 20.04.2026 – 20.04.2027".into(),
+                path: "keys/branches/regional_office_almaty_procurement_portal_key_store_2026.p12".into(),
+            },
+            RecentStoreRow {
+                title: "keys/legacy/external_reporting_system_multi_certificate_container_2026.jks".into(),
+                subtitle: "keys/legacy/external_reporting_system_multi_certificate_container_2026.jks".into(),
+                path: "keys/legacy/external_reporting_system_multi_certificate_container_2026.jks".into(),
+            },
+        ])));
+        ui.set_error(
+            "Неверный пароль или повреждённый файл хранилища ключей: проверьте раскладку клавиатуры, Caps Lock и повторите попытку."
+                .into(),
+        );
+        ui.show().unwrap();
+        save(&last, 520, 780, name);
+        assert!(
+            ui.get_actions_reachable(),
+            "{name}: footer actions pushed out of window"
+        );
+        assert!(
+            ui.get_banner_visible(),
+            "{name}: pinned request banner pushed out of window"
+        );
+        ui.hide().unwrap();
+    }
+
     select_language(Locale::En);
+}
+
+#[test]
+#[should_panic(expected = "screenshot empty-test rendered blank/uniform")]
+fn assert_non_blank_rejects_empty_buffer() {
+    assert_non_blank(&[], "empty-test");
+}
+
+#[test]
+#[should_panic(expected = "screenshot solid-test rendered blank/uniform")]
+fn assert_non_blank_rejects_uniform_buffer() {
+    let solid = vec![Rgb8Pixel::new(24, 30, 38); 64];
+    assert_non_blank(&solid, "solid-test");
+}
+
+#[test]
+#[should_panic(
+    expected = "screenshot isoluminant-test rendered blank/uniform: zero luminance variance"
+)]
+fn assert_non_blank_rejects_isoluminant_colors() {
+    // 2126*100 + 7152*100 + 722*100 == 2126*52 + 7152*107 + 722*172 == 1_000_000.
+    let pixels = vec![Rgb8Pixel::new(100, 100, 100), Rgb8Pixel::new(52, 107, 172)];
+    assert_non_blank(&pixels, "isoluminant-test");
+}
+
+#[test]
+fn assert_non_blank_accepts_varied_pixels() {
+    let pixels = vec![
+        Rgb8Pixel::new(19, 23, 29),
+        Rgb8Pixel::new(240, 244, 248),
+        Rgb8Pixel::new(15, 82, 186),
+    ];
+    assert_non_blank(&pixels, "varied-test");
 }
