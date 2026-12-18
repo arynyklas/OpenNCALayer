@@ -4,9 +4,9 @@
 // needed options stay folded until asked for. The report of a run is the shared `ReportView`.
 // All texts that depend on the state are composed in Rust.
 
-import { Button, CheckBox, ComboBox, LineEdit, StandardListView } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, StandardListView } from "std-widgets.slint";
 import { ReportRow, ReportView } from "report.slint";
-import { ErrorText, FieldLabel, Heading, Hint, Metrics, SurfaceCard } from "common.slint";
+import { CheckField, ErrorText, FieldLabel, Heading, Hint, Metrics, SurfaceCard } from "common.slint";
 
 export global ToolState {
     in property <string> title;
@@ -198,23 +198,23 @@ export component ToolPage inherits VerticalLayout {
         if ToolState.show-destination: FieldLabel {
             text: @tr("Where the results are written");
         }
-        if ToolState.show-destination: HorizontalLayout {
+        if ToolState.show-destination: ComboBox {
+            enabled: !root.busy;
+            model: [@tr("Next to each document"), @tr("In one folder")];
+            current-index <=> ToolState.destination-index;
+            accessible-label: @tr("Where the results are written");
+        }
+        if ToolState.show-destination && ToolState.destination-index == 1: HorizontalLayout {
             spacing: Metrics.space-sm;
-            ComboBox {
-                enabled: !root.busy;
-                model: [@tr("Next to each document"), @tr("In one folder")];
-                current-index <=> ToolState.destination-index;
-                accessible-label: @tr("Where the results are written");
-            }
-
-            if ToolState.destination-index == 1: LineEdit {
+            LineEdit {
                 horizontal-stretch: 1;
                 enabled: !root.busy;
                 text <=> ToolState.destination-path;
                 placeholder-text: @tr("Path to the folder");
                 accessible-label: @tr("Folder for the results");
             }
-            if ToolState.destination-index == 1: Button {
+
+            Button {
                 text: @tr("Browse…");
                 enabled: !root.busy;
                 clicked => {
@@ -223,75 +223,60 @@ export component ToolPage inherits VerticalLayout {
             }
         }
 
-        if ToolState.show-evidence: VerticalLayout {
-            spacing: Metrics.space-xs;
-            FieldLabel {
-                text: @tr("Evidence: certificates of the chain (files, separated by ;)");
-            }
-
-            LineEdit {
-                enabled: !root.busy;
-                text <=> ToolState.evidence-certificates;
-                accessible-label: @tr("Evidence: certificates of the chain (files, separated by ;)");
-            }
-
-            FieldLabel {
-                text: @tr("Evidence: OCSP responses (files, separated by ;)");
-            }
-
-            LineEdit {
-                enabled: !root.busy;
-                text <=> ToolState.evidence-ocsp;
-                accessible-label: @tr("Evidence: OCSP responses (files, separated by ;)");
-            }
-
-            FieldLabel {
-                text: @tr("Evidence: CRLs (files, separated by ;)");
-            }
-
-            LineEdit {
-                enabled: !root.busy;
-                text <=> ToolState.evidence-crls;
-                accessible-label: @tr("Evidence: CRLs (files, separated by ;)");
-            }
+        if ToolState.show-evidence: FieldLabel {
+            text: @tr("Evidence: certificates of the chain (files, separated by ;)");
+        }
+        if ToolState.show-evidence: LineEdit {
+            enabled: !root.busy;
+            text <=> ToolState.evidence-certificates;
+            accessible-label: @tr("Evidence: certificates of the chain (files, separated by ;)");
+        }
+        if ToolState.show-evidence: FieldLabel {
+            text: @tr("Evidence: OCSP responses (files, separated by ;)");
+        }
+        if ToolState.show-evidence: LineEdit {
+            enabled: !root.busy;
+            text <=> ToolState.evidence-ocsp;
+            accessible-label: @tr("Evidence: OCSP responses (files, separated by ;)");
+        }
+        if ToolState.show-evidence: FieldLabel {
+            text: @tr("Evidence: CRLs (files, separated by ;)");
+        }
+        if ToolState.show-evidence: LineEdit {
+            enabled: !root.busy;
+            text <=> ToolState.evidence-crls;
+            accessible-label: @tr("Evidence: CRLs (files, separated by ;)");
         }
 
-        if ToolState.has-advanced: CheckBox {
+        if ToolState.has-advanced: CheckField {
             text: @tr("Show the options that are rarely needed");
             checked <=> ToolState.show-advanced;
-            accessible-label: @tr("Show the options that are rarely needed");
         }
-        if ToolState.has-advanced && ToolState.show-advanced: VerticalLayout {
-            spacing: 6px;
-            padding-left: Metrics.space-md;
-            if ToolState.show-flag1: CheckBox {
-                enabled: !root.busy;
-                text: ToolState.flag1-label;
-                checked <=> ToolState.flag1;
-                accessible-label: ToolState.flag1-label;
-            }
-            if ToolState.show-flag2: CheckBox {
-                enabled: !root.busy;
-                text: ToolState.flag2-label;
-                checked <=> ToolState.flag2;
-                accessible-label: ToolState.flag2-label;
-            }
-            if ToolState.show-opt1: FieldLabel {
-                text: ToolState.opt1-label;
-            }
-            if ToolState.show-opt1: LineEdit {
-                enabled: !root.busy;
-                text <=> ToolState.opt1;
-                accessible-label: ToolState.opt1-label;
-            }
-            if ToolState.show-opt2: FieldLabel {
-                text: ToolState.opt2-label;
-            }
-            if ToolState.show-opt2: LineEdit {
-                enabled: !root.busy;
-                text <=> ToolState.opt2;
-                accessible-label: ToolState.opt2-label;
-            }
+        if ToolState.has-advanced && ToolState.show-advanced && ToolState.show-flag1: CheckField {
+            enabled: !root.busy;
+            text: ToolState.flag1-label;
+            checked <=> ToolState.flag1;
+        }
+        if ToolState.has-advanced && ToolState.show-advanced && ToolState.show-flag2: CheckField {
+            enabled: !root.busy;
+            text: ToolState.flag2-label;
+            checked <=> ToolState.flag2;
+        }
+        if ToolState.has-advanced && ToolState.show-advanced && ToolState.show-opt1: FieldLabel {
+            text: ToolState.opt1-label;
+        }
+        if ToolState.has-advanced && ToolState.show-advanced && ToolState.show-opt1: LineEdit {
+            enabled: !root.busy;
+            text <=> ToolState.opt1;
+            accessible-label: ToolState.opt1-label;
+        }
+        if ToolState.has-advanced && ToolState.show-advanced && ToolState.show-opt2: FieldLabel {
+            text: ToolState.opt2-label;
+        }
+        if ToolState.has-advanced && ToolState.show-advanced && ToolState.show-opt2: LineEdit {
+            enabled: !root.busy;
+            text <=> ToolState.opt2;
+            accessible-label: ToolState.opt2-label;
         }
     }
 

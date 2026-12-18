@@ -96,7 +96,9 @@ export component ReaderDialog inherits Window {
             }
 
             FooterBar {
-                actions := ActionBar {
+                HorizontalLayout {
+                    spacing: Metrics.gap;
+
                     Button {
                         text: @tr("Refresh");
                         enabled: !root.scanning;
@@ -109,19 +111,21 @@ export component ReaderDialog inherits Window {
                         horizontal-stretch: 1;
                     }
 
-                    Button {
-                        text: @tr("Choose");
-                        primary: true;
-                        enabled: root.can-choose;
-                        clicked => {
-                            root.choose();
+                    actions := ActionBar {
+                        Button {
+                            text: @tr("Choose");
+                            primary: true;
+                            enabled: root.can-choose;
+                            clicked => {
+                                root.choose();
+                            }
                         }
-                    }
 
-                    Button {
-                        text: @tr("Cancel");
-                        clicked => {
-                            root.cancel();
+                        Button {
+                            text: @tr("Cancel");
+                            clicked => {
+                                root.cancel();
+                            }
                         }
                     }
                 }

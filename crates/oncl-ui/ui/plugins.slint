@@ -198,6 +198,7 @@ export component PluginsWindow inherits Window {
                     }
 
                     if row.source != "": HorizontalLayout {
+                        min-width: 0px;
                         alignment: start;
 
                         LinkButton {
@@ -305,6 +306,7 @@ export component PluginsWindow inherits Window {
                     }
 
                     if row.source != "": HorizontalLayout {
+                        min-width: 0px;
                         alignment: start;
 
                         LinkButton {
@@ -352,6 +354,7 @@ export component PluginsWindow inherits Window {
                     StatusArea {
                         message: root.remove-question;
                         neutral: true;
+                        plain: true;
                         limit: 120px;
                     }
 

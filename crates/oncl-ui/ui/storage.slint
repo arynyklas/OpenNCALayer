@@ -105,6 +105,10 @@ export component StorageDialog inherits Window {
     callback remove-recent(int);
     // Search the readers again.
     callback refresh();
+    // Show the About Slint popup (also triggered by the info button).
+    public function open-about() {
+        about.show();
+    }
 
     private property <bool> is-token: root.selected >= 0 && root.selected < root.storages.length && root.storages[root.selected].token;
     private property <bool> can-open: root.selected >= 0 && (root.is-token ? root.reader-index >= 0 && root.reader-index < root.readers.length : !root.path.is-empty);
@@ -157,7 +161,7 @@ export component StorageDialog inherits Window {
                                         text: "i";
                                         accessible-label: @tr("About OpenNCALayer");
                                         clicked => {
-                                            about.show();
+                                            root.open-about();
                                         }
                                     }
                                 }
@@ -222,7 +226,7 @@ export component StorageDialog inherits Window {
                 }
 
                 SurfaceCard {
-                    inner-spacing: Metrics.space-md;
+                    inner-spacing: Metrics.space-sm;
 
                     if !root.is-token: VerticalLayout {
                         spacing: Metrics.space-sm;
@@ -385,47 +389,39 @@ export component StorageDialog inherits Window {
                         }
                     }
 
-                    if root.is-token: VerticalLayout {
-                        spacing: Metrics.space-sm;
+                    if root.is-token: FieldLabel {
+                        text: @tr("Reader");
+                    }
 
-                        VerticalLayout {
-                            spacing: 4px;
+                    if root.is-token: HorizontalLayout {
+                        spacing: Metrics.gap;
 
-                            FieldLabel {
-                                text: @tr("Reader");
-                            }
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            enabled: root.readers.length > 0;
+                            model: root.readers;
+                            accessible-label: @tr("Reader");
+                            current-index <=> root.reader-index;
+                        }
 
-                            HorizontalLayout {
-                                spacing: Metrics.gap;
-
-                                ComboBox {
-                                    horizontal-stretch: 1;
-                                    enabled: root.readers.length > 0;
-                                    model: root.readers;
-                                    accessible-label: @tr("Reader");
-                                    current-index <=> root.reader-index;
-                                }
-
-                                Button {
-                                    text: @tr("Refresh");
-                                    enabled: !root.scanning;
-                                    clicked => {
-                                        root.refresh();
-                                    }
-                                }
+                        Button {
+                            text: @tr("Refresh");
+                            enabled: !root.scanning;
+                            clicked => {
+                                root.refresh();
                             }
                         }
+                    }
 
-                        if !root.reader-note.is-empty: Callout {
-                            text: root.reader-note;
-                            tone: 0;
-                            compact: true;
-                        }
+                    if root.is-token && !root.reader-note.is-empty: Callout {
+                        text: root.reader-note;
+                        tone: 0;
+                        compact: true;
+                    }
 
-                        Hint {
-                            text: @tr("Token support is experimental: checked on an emulator only");
-                            font-italic: true;
-                        }
+                    if root.is-token: Hint {
+                        text: @tr("Token support is experimental: checked on an emulator only");
+                        font-italic: true;
                     }
 
                     Rectangle {
@@ -503,33 +499,41 @@ export component StorageDialog inherits Window {
         width: root.width;
         height: root.height;
         close-policy: close-on-click-outside;
+        forward-focus: about-close;
 
         Rectangle {
+            width: parent.width;
+            height: parent.height;
             background: Theme.canvas();
 
             VerticalLayout {
                 spacing: 0px;
 
-                VerticalLayout {
+                Rectangle {
                     vertical-stretch: 1;
-                    padding: Metrics.pad;
 
-                    SurfaceCard {
-                        vertical-stretch: 1;
-                        HorizontalLayout {
-                            alignment: center;
-                            AboutSlint {
-                                width: 160px;
-                                height: 72px;
+                    VerticalLayout {
+                        padding: Metrics.pad;
+                        alignment: center;
+
+                        SurfaceCard {
+                            vertical-stretch: 0;
+                            inner-pad: Metrics.space-lg;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                AboutSlint {
+                                    width: 200px;
+                                    height: 120px;
+                                }
                             }
                         }
                     }
                 }
 
                 FooterBar {
-                    HorizontalLayout {
-                        alignment: end;
-                        Button {
+                    ActionBar {
+                        about-close := Button {
                             text: @tr("Close");
                             primary: true;
                             clicked => {

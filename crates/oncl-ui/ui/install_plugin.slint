@@ -222,6 +222,7 @@ export component InstallPluginWindow inherits Window {
                 // The source link after the consent: a long id and licence must not push what
                 // the plugin may do out of the first screenful.
                 if root.source != "": HorizontalLayout {
+                    min-width: 0px;
                     alignment: start;
 
                     LinkButton {

@@ -75,40 +75,38 @@ export component ImportDialog inherits Window {
 
                 SurfaceCard {
                     title: @tr("Certificates to install");
-                    inner-spacing: Metrics.space-md;
+                    inner-spacing: Metrics.space-sm;
 
-                    if root.certificates.length > 0: VerticalLayout {
-                        spacing: Metrics.space-xs;
+                    for cert in root.certificates: Rectangle {
+                        min-width: 0px;
+                        background: Theme.card-subtle();
+                        border-width: 1px;
+                        border-color: Theme.border();
+                        border-radius: Metrics.radius-sm;
+                        accessible-role: list-item;
+                        accessible-label: cert.title;
+                        accessible-description: cert.details;
 
-                        for cert in root.certificates: Rectangle {
-                            background: Theme.card-subtle();
-                            border-width: 1px;
-                            border-color: Theme.border();
-                            border-radius: Metrics.radius-sm;
-                            accessible-role: list-item;
-                            accessible-label: cert.title;
-                            accessible-description: cert.details;
+                        VerticalLayout {
+                            min-width: 0px;
+                            padding-top: 8px;
+                            padding-bottom: 8px;
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 2px;
 
-                            VerticalLayout {
-                                padding-top: 8px;
-                                padding-bottom: 8px;
-                                padding-left: 10px;
-                                padding-right: 10px;
-                                spacing: 2px;
+                            NameText {
+                                text: cert.title;
+                                font-size: Type.body;
+                                font-weight: 700;
+                                color: Theme.text-primary();
+                            }
 
-                                NameText {
-                                    text: cert.title;
-                                    font-size: Type.body;
-                                    font-weight: 700;
-                                    color: Theme.text-primary();
-                                }
-
-                                Text {
-                                    text: cert.details;
-                                    font-size: Type.caption;
-                                    color: Theme.text-secondary();
-                                    wrap: word-wrap;
-                                }
+                            Text {
+                                text: cert.details;
+                                font-size: Type.caption;
+                                color: Theme.text-secondary();
+                                wrap: word-wrap;
                             }
                         }
                     }

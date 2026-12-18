@@ -540,7 +540,7 @@ export component WorkspaceWindow inherits Window {
                         // heading, the step bar, the lead, the buttons, the status line and the
                         // paddings are not part of it.
                         if root.section == 8: PluginsPage {
-                            room: max(140px, root.height - 290px);
+                            room: max(140px, root.height - 240px);
                         }
                         if root.section >= 2 && root.section <= 5: ToolPage {
                             busy: root.busy;
@@ -651,62 +651,56 @@ export component WorkspaceWindow inherits Window {
                                     accessible-label: @tr("What to inspect");
                                 }
 
-                                if root.inspect-kind != 3: VerticalLayout {
+                                if root.inspect-kind != 3: FieldLabel {
+                                    text: @tr("File");
+                                }
+
+                                if root.inspect-kind != 3: HorizontalLayout {
                                     spacing: Metrics.space-sm;
-                                    FieldLabel {
-                                        text: @tr("File");
+                                    LineEdit {
+                                        horizontal-stretch: 1;
+                                        enabled: !root.busy;
+                                        text <=> root.inspect-path;
+                                        placeholder-text: @tr("Path to the file");
+                                        accessible-label: @tr("File");
+                                        accepted => {
+                                            root.start-inspect();
+                                        }
                                     }
 
-                                    HorizontalLayout {
-                                        spacing: Metrics.space-sm;
-                                        LineEdit {
-                                            horizontal-stretch: 1;
-                                            enabled: !root.busy;
-                                            text <=> root.inspect-path;
-                                            placeholder-text: @tr("Path to the file");
-                                            accessible-label: @tr("File");
-                                            accepted => {
-                                                root.start-inspect();
-                                            }
-                                        }
-
-                                        Button {
-                                            text: @tr("Browse…");
-                                            enabled: !root.busy;
-                                            clicked => {
-                                                root.browse();
-                                            }
+                                    Button {
+                                        text: @tr("Browse…");
+                                        enabled: !root.busy;
+                                        clicked => {
+                                            root.browse();
                                         }
                                     }
                                 }
 
-                                if root.inspect-kind == 2: VerticalLayout {
-                                    spacing: Metrics.space-sm;
-                                    FieldLabel {
-                                        text: @tr("Password");
-                                    }
+                                if root.inspect-kind == 2: FieldLabel {
+                                    text: @tr("Password");
+                                }
 
-                                    LineEdit {
-                                        enabled: !root.busy;
-                                        input-type: password;
-                                        text <=> root.inspect-password;
-                                        accessible-label: @tr("Password");
-                                        accepted => {
-                                            root.start-inspect();
-                                        }
+                                if root.inspect-kind == 2: LineEdit {
+                                    enabled: !root.busy;
+                                    input-type: password;
+                                    text <=> root.inspect-password;
+                                    accessible-label: @tr("Password");
+                                    accepted => {
+                                        root.start-inspect();
                                     }
+                                }
 
-                                    FieldLabel {
-                                        text: @tr("Key names to show (separated by commas)");
-                                    }
+                                if root.inspect-kind == 2: FieldLabel {
+                                    text: @tr("Key names to show (separated by commas)");
+                                }
 
-                                    LineEdit {
-                                        enabled: !root.busy;
-                                        text <=> root.inspect-aliases;
-                                        accessible-label: @tr("Key names to show (separated by commas)");
-                                        accepted => {
-                                            root.start-inspect();
-                                        }
+                                if root.inspect-kind == 2: LineEdit {
+                                    enabled: !root.busy;
+                                    text <=> root.inspect-aliases;
+                                    accessible-label: @tr("Key names to show (separated by commas)");
+                                    accepted => {
+                                        root.start-inspect();
                                     }
                                 }
 
@@ -788,10 +782,14 @@ export component WorkspaceWindow inherits Window {
                             : Theme.text-primary();
                     }
 
-                    if root.busy: ProgressIndicator {
-                        width: 180px;
-                        indeterminate: root.progress < 0;
-                        progress: root.progress < 0 ? 0 : root.progress;
+                    if root.busy: VerticalLayout {
+                        alignment: center;
+                        ProgressIndicator {
+                            width: 180px;
+                            height: 4px;
+                            indeterminate: root.progress < 0;
+                            progress: root.progress < 0 ? 0 : root.progress;
+                        }
                     }
                     if root.busy: Button {
                         text: @tr("Cancel");

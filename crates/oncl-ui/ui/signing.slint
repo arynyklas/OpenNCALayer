@@ -3,9 +3,9 @@
 // result. The caller and the action stay on screen in every step. All texts that depend on
 // the state are composed in Rust.
 
-import { Button, CheckBox, ComboBox, LineEdit, StandardListView } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, StandardListView } from "std-widgets.slint";
 import { ReportRow, ReportView } from "report.slint";
-import { BusyRow, ErrorText, FieldLabel, Heading, Metrics, StepBar, SurfaceCard, Theme, Type } from "common.slint";
+import { BusyRow, CheckField, ErrorText, FieldLabel, Heading, Metrics, StepBar, SurfaceCard, Theme, Type } from "common.slint";
 
 export global SigningState {
     // 0: documents and key store, 1: password and certificate, 2: confirmation, 3: running,
@@ -89,6 +89,8 @@ export global SigningState {
 }
 
 export component SigningPage inherits VerticalLayout {
+    private property <bool> show-evidence: (SigningState.format-index == 0 || SigningState.format-index == 3) && SigningState.level-index >= 3;
+    private property <bool> show-xml-advanced: SigningState.show-advanced && SigningState.format-index == 1;
     spacing: Metrics.space-sm;
 
     VerticalLayout {
@@ -198,27 +200,28 @@ export component SigningPage inherits VerticalLayout {
                         SigningState.pick-recent();
                     }
                 }
-
-                Button {
-                    text: @tr("Forget recent and favourites");
-                    clicked => {
-                        SigningState.clear-remembered();
-                    }
-                }
             }
 
             StandardListView {
-                height: 72px;
+                height: 88px;
                 model: SigningState.docs;
                 accessible-label: @tr("Documents to sign");
             }
 
             HorizontalLayout {
+                spacing: Metrics.space-sm;
                 alignment: start;
                 Button {
                     text: @tr("Clear documents");
                     clicked => {
                         SigningState.clear-docs();
+                    }
+                }
+
+                if SigningState.recent.length > 0: Button {
+                    text: @tr("Forget recent and favourites");
+                    clicked => {
+                        SigningState.clear-remembered();
                     }
                 }
             }
@@ -255,21 +258,22 @@ export component SigningPage inherits VerticalLayout {
                 text: @tr("Where the results are written");
             }
 
-            HorizontalLayout {
-                spacing: Metrics.space-sm;
-                ComboBox {
-                    model: [@tr("Next to each document"), @tr("In one folder")];
-                    current-index <=> SigningState.destination-index;
-                    accessible-label: @tr("Where the results are written");
-                }
+            ComboBox {
+                model: [@tr("Next to each document"), @tr("In one folder")];
+                current-index <=> SigningState.destination-index;
+                accessible-label: @tr("Where the results are written");
+            }
 
-                if SigningState.destination-index == 1: LineEdit {
+            if SigningState.destination-index == 1: HorizontalLayout {
+                spacing: Metrics.space-sm;
+                LineEdit {
                     horizontal-stretch: 1;
                     text <=> SigningState.destination-path;
                     placeholder-text: @tr("Path to the folder");
                     accessible-label: @tr("Folder for the results");
                 }
-                if SigningState.destination-index == 1: Button {
+
+                Button {
                     text: @tr("Browse…");
                     clicked => {
                         SigningState.browse-folder();
@@ -277,87 +281,73 @@ export component SigningPage inherits VerticalLayout {
                 }
             }
 
-            if (SigningState.format-index == 0 || SigningState.format-index == 3) && SigningState.level-index >= 3: VerticalLayout {
-                spacing: Metrics.space-xs;
-                padding-top: Metrics.space-xs;
-
-                FieldLabel {
-                    text: @tr("Evidence: certificates of the chain (files, separated by ;)");
-                }
-
-                LineEdit {
-                    text <=> SigningState.evidence-certificates;
-                    accessible-label: @tr("Evidence: certificates of the chain (files, separated by ;)");
-                }
-
-                FieldLabel {
-                    text: @tr("Evidence: OCSP responses (files, separated by ;)");
-                }
-
-                LineEdit {
-                    text <=> SigningState.evidence-ocsp;
-                    accessible-label: @tr("Evidence: OCSP responses (files, separated by ;)");
-                }
-
-                FieldLabel {
-                    text: @tr("Evidence: CRLs (files, separated by ;)");
-                }
-
-                LineEdit {
-                    text <=> SigningState.evidence-crls;
-                    accessible-label: @tr("Evidence: CRLs (files, separated by ;)");
-                }
+            if root.show-evidence: FieldLabel {
+                text: @tr("Evidence: certificates of the chain (files, separated by ;)");
             }
 
-            CheckBox {
+            if root.show-evidence: LineEdit {
+                text <=> SigningState.evidence-certificates;
+                accessible-label: @tr("Evidence: certificates of the chain (files, separated by ;)");
+            }
+
+            if root.show-evidence: FieldLabel {
+                text: @tr("Evidence: OCSP responses (files, separated by ;)");
+            }
+
+            if root.show-evidence: LineEdit {
+                text <=> SigningState.evidence-ocsp;
+                accessible-label: @tr("Evidence: OCSP responses (files, separated by ;)");
+            }
+
+            if root.show-evidence: FieldLabel {
+                text: @tr("Evidence: CRLs (files, separated by ;)");
+            }
+
+            if root.show-evidence: LineEdit {
+                text <=> SigningState.evidence-crls;
+                accessible-label: @tr("Evidence: CRLs (files, separated by ;)");
+            }
+
+            CheckField {
                 text: @tr("Show the options that are rarely needed");
                 checked <=> SigningState.show-advanced;
-                accessible-label: @tr("Show the options that are rarely needed");
             }
 
-            if SigningState.show-advanced: VerticalLayout {
-                spacing: 6px;
-                padding-left: Metrics.space-md;
+            if SigningState.show-advanced && SigningState.format-index == 0: CheckField {
+                text: @tr("Put the content inside the signature (attached)");
+                checked <=> SigningState.attached;
+            }
 
-                if SigningState.format-index == 0: CheckBox {
-                    text: @tr("Put the content inside the signature (attached)");
-                    checked <=> SigningState.attached;
-                    accessible-label: @tr("Put the content inside the signature (attached)");
-                }
-                if SigningState.format-index == 1 || SigningState.format-index == 2: CheckBox {
-                    text: @tr("Add a signature to a document that is already signed");
-                    checked <=> SigningState.add-signature;
-                    accessible-label: @tr("Add a signature to a document that is already signed");
-                }
-                if SigningState.format-index == 1: VerticalLayout {
-                    spacing: Metrics.space-xs;
-                    FieldLabel {
-                        text: @tr("Element to sign (XML ID)");
-                    }
+            if SigningState.show-advanced && (SigningState.format-index == 1 || SigningState.format-index == 2): CheckField {
+                text: @tr("Add a signature to a document that is already signed");
+                checked <=> SigningState.add-signature;
+            }
 
-                    LineEdit {
-                        text <=> SigningState.xml-target;
-                        accessible-label: @tr("Element to sign (XML ID)");
-                    }
+            if root.show-xml-advanced: FieldLabel {
+                text: @tr("Element to sign (XML ID)");
+            }
 
-                    FieldLabel {
-                        text: @tr("Element that gets the signature (XML ID)");
-                    }
+            if root.show-xml-advanced: LineEdit {
+                text <=> SigningState.xml-target;
+                accessible-label: @tr("Element to sign (XML ID)");
+            }
 
-                    LineEdit {
-                        text <=> SigningState.xml-parent;
-                        accessible-label: @tr("Element that gets the signature (XML ID)");
-                    }
+            if root.show-xml-advanced: FieldLabel {
+                text: @tr("Element that gets the signature (XML ID)");
+            }
 
-                    FieldLabel {
-                        text: @tr("Identity of the signature (XML ID)");
-                    }
+            if root.show-xml-advanced: LineEdit {
+                text <=> SigningState.xml-parent;
+                accessible-label: @tr("Element that gets the signature (XML ID)");
+            }
 
-                    LineEdit {
-                        text <=> SigningState.signature-id;
-                        accessible-label: @tr("Identity of the signature (XML ID)");
-                    }
-                }
+            if root.show-xml-advanced: FieldLabel {
+                text: @tr("Identity of the signature (XML ID)");
+            }
+
+            if root.show-xml-advanced: LineEdit {
+                text <=> SigningState.signature-id;
+                accessible-label: @tr("Identity of the signature (XML ID)");
             }
         }
 

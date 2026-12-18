@@ -8,9 +8,9 @@
 // focus is, and the long text of the confirmation scrolls by the keyboard (the strip at the edge
 // of its body is on the Tab ring: the arrows, PageUp/PageDown, Home and End).
 
-import { Button, CheckBox, ComboBox, LineEdit, StandardListView, TextEdit } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, StandardListView, TextEdit } from "std-widgets.slint";
 import { ReportRow, ReportView } from "report.slint";
-import { BusyRow, Callout, DialogScroll, ErrorText, EscapeScope, FieldLabel, Heading, Hint, Metrics, NameText, PluginFrame, StepBar, Subheading, SurfaceCard, Theme, Type } from "common.slint";
+import { BusyRow, Callout, CheckField, DialogScroll, ErrorText, EscapeScope, FieldLabel, Heading, Hint, Metrics, NameText, PluginFrame, StepBar, Subheading, SurfaceCard, Theme, Type } from "common.slint";
 
 // One operation of the list.
 export struct PluginOperationRow {
@@ -193,19 +193,16 @@ component ConsentStep inherits VerticalLayout {
             for line in PluginsState.c-trusted: NameText {
                 text: line;
             }
-            if PluginsState.c-inputs.length > 0: VerticalLayout {
-                spacing: 2px;
-                Text {
-                    text: PluginsState.c-inputs-caption;
-                    font-size: Type.label;
-                    font-weight: 600;
-                    color: Theme.text-primary();
-                    wrap: word-wrap;
-                }
+            if PluginsState.c-inputs.length > 0: Text {
+                text: PluginsState.c-inputs-caption;
+                font-size: Type.label;
+                font-weight: 600;
+                color: Theme.text-primary();
+                wrap: word-wrap;
+            }
 
-                for line in PluginsState.c-inputs: NameText {
-                    text: line;
-                }
+            for line in PluginsState.c-inputs: NameText {
+                text: line;
             }
         }
 
@@ -250,17 +247,14 @@ component ConsentStep inherits VerticalLayout {
                 accessible-label: PluginsState.c-file-sha-caption;
             }
 
-            if PluginsState.c-prehash != "": VerticalLayout {
-                spacing: 4px;
-                FieldLabel {
-                    text: PluginsState.c-prehash-caption;
-                }
+            if PluginsState.c-prehash != "": FieldLabel {
+                text: PluginsState.c-prehash-caption;
+            }
 
-                LineEdit {
-                    read-only: true;
-                    text: PluginsState.c-prehash;
-                    accessible-label: PluginsState.c-prehash-caption;
-                }
+            if PluginsState.c-prehash != "": LineEdit {
+                read-only: true;
+                text: PluginsState.c-prehash;
+                accessible-label: PluginsState.c-prehash-caption;
             }
             FieldLabel {
                 text: PluginsState.c-package-caption;
@@ -597,66 +591,47 @@ export component PluginsPage inherits EscapeScope {
 
                 for field[i] in PluginsState.fields: VerticalLayout {
                     spacing: Metrics.space-xs;
-                    if field.kind == 0: VerticalLayout {
-                        spacing: Metrics.space-xs;
-                        FieldLabel {
-                            text: field.label;
-                        }
-
-                        HorizontalLayout {
-                            spacing: Metrics.space-sm;
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                text: field.text;
-                                placeholder-text: field.placeholder;
-                                accessible-label: field.label;
-                                edited(text) => {
-                                    PluginsState.field-text(i, text);
-                                }
-                            }
-
-                            Button {
-                                text: @tr("Browse…");
-                                accessible-label: @tr("Browse…") + " " + field.label;
-                                clicked => {
-                                    PluginsState.browse-field(i);
-                                }
-                            }
-                        }
+                    if field.kind == 0 || field.kind == 1 || field.kind == 2 || field.kind == 4: FieldLabel {
+                        text: field.label;
                     }
-                    if field.kind == 1: VerticalLayout {
-                        spacing: Metrics.space-xs;
-                        FieldLabel {
-                            text: field.label;
-                        }
-
+                    if field.kind == 0: HorizontalLayout {
+                        spacing: Metrics.space-sm;
                         LineEdit {
+                            horizontal-stretch: 1;
                             text: field.text;
+                            placeholder-text: field.placeholder;
                             accessible-label: field.label;
                             edited(text) => {
                                 PluginsState.field-text(i, text);
                             }
                         }
-                    }
-                    if field.kind == 2 || field.kind == 4: VerticalLayout {
-                        spacing: Metrics.space-xs;
-                        FieldLabel {
-                            text: field.label;
-                        }
 
-                        ComboBox {
-                            model: field.choices;
-                            current-index: field.index;
-                            accessible-label: field.label;
-                            selected(value) => {
-                                PluginsState.field-choice(i, self.current-index);
+                        Button {
+                            text: @tr("Browse…");
+                            accessible-label: @tr("Browse…") + " " + field.label;
+                            clicked => {
+                                PluginsState.browse-field(i);
                             }
                         }
                     }
-                    if field.kind == 3: CheckBox {
+                    if field.kind == 1: LineEdit {
+                        text: field.text;
+                        accessible-label: field.label;
+                        edited(text) => {
+                            PluginsState.field-text(i, text);
+                        }
+                    }
+                    if field.kind == 2 || field.kind == 4: ComboBox {
+                        model: field.choices;
+                        current-index: field.index;
+                        accessible-label: field.label;
+                        selected(value) => {
+                            PluginsState.field-choice(i, self.current-index);
+                        }
+                    }
+                    if field.kind == 3: CheckField {
                         text: field.label;
                         checked: field.flag;
-                        accessible-label: field.label;
                         toggled => {
                             PluginsState.field-flag(i, self.checked);
                         }
