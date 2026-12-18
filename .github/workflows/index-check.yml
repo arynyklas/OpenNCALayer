@@ -2,8 +2,8 @@ name: Index check
 
 # `cargo xtask index check` (format, validity, asset URLs on
 # the project's releases answering HEAD with 200, `seq` growth against the base, the TUF
-# root in the tag of every new version, the `vm-smoke` commit status on the tag of every new
-# version and the `conformance` status on the tag of every new stable version) when a pull
+# root in the tag of every new version, and the `vm-smoke` and `conformance` commit statuses
+# on the tag of every new stable version) when a pull
 # request or a push to `main` changes the update indexes or the trust root, and
 # `cargo xtask tuf check --no-timestamp` (the TUF repository `tuf/v1` verified with the
 # client's code from the trust anchor, its targets equal to the indexes, history unchanged
