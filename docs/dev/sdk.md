@@ -262,6 +262,7 @@ Core выполняет три шага в указанном порядке (`d
 | 0.1.2 → 0.1.3-beta.1 | Несовместимо меняется публичный API `oncl-plugin` (feature `distribution`): `Store::install` принимает издателя, у `Installed` и `StoreState` новые поля. `oncl-flows` удаляет feature `testing` и её модуль `testing` (`Step`, `ScriptedPrompter`, `MemoryRecentPath`). В `oncl-update` добавлены `choose_installed` и методы каталога для записанного издателя, удалены тестовые feature `testing` и модуль `tuf::testing`. В `oncl-registry` вариант `View::Native` заменён на `View::Wow64`, чтение идёт в 64-битном представлении, пути с NUL и пустые пути записи и удаления отклоняются. См. «Переход с 0.1.2 на 0.1.3». |
 | 0.1.3-beta.1 → 0.1.3-beta.2 | Крейт `oncl-registry` уходит из SDK: `oncl-pki` сам читает прокси «Свойств браузера» для `ProxySetting::System` (поведение прежнее), а обёртка над реестром переименована во внутренний крейт `oncl-winreg` программ для Windows, не входящий в SDK. Цепочка SDK — 11 крейтов. `oncl-core` удаляет feature `testing` и её конструкторы `PluginUse::for_tests`, `ApprovedUse::for_tests`, `PluginApproval::for_tests` и `KeyUseEvent::with_plugin_ticket_for_tests`. `oncl-pki` удаляет feature `testing` с тестовыми службами (`tsp::{MockTsa, MockTamper}`, `ocsp::{MockOcsp, OcspTamper}`, `crl::MockCrl`, `http::RouteTransport`, `testing::{TestCertSpec, issue_cert}`) и каталог `testing-data/`; `oncl-xml` и `oncl-pdf` — свои feature `testing`, которые её включали. См. «Переход с 0.1.2 на 0.1.3». |
 | 0.1.3-beta.2 → 0.1.3-beta.3 | Несовместимо меняется публичный API `oncl-pdk`: `guest::data::sign_xml` принимает новый `abi::DataSignXmlArgs` вместо `SignXmlArgs` — те же `handle`, `xml`, `element`, `parent` и необязательное поле `output: Option<XmlOutput>` с формой подписанного документа. Вызов исправляется заменой типа аргумента и `output: None`, при котором документ пишется как раньше. Импорт `data_sign_xml` принимает и прежнюю кодировку `SignXmlArgs`, так что собранные модули не ломаются. У остальных крейтов SDK меняется только номер версии. |
+| 0.1.3 → Unreleased | Несовместимо меняется публичный API `oncl-flows`: у `StoragePrompt` появились поля `recent_key_stores` и `remove_recent`, добавлены `RecentKeyStore`, `RecentKeyStoreRemover`, `MAX_RECENT_KEYSTORES` и методы по умолчанию у `RecentPathStore`. См. «Изменения после 0.1.3». |
 
 ### Переход с 0.1.1 на 0.1.2
 
@@ -331,6 +332,17 @@ Core выполняет три шага в указанном порядке (`d
 - CRL для своих тестов можно выпустить и сторонним крейтом, например `rcgen` (`CertificateRevocationListParams`): так примеры `oncl-core` (`examples/support`) отвечают своим CRL.
 
 Что добавлено в `oncl-plugin` (feature `distribution`): `TryFrom<&DeclaredCapabilities> for Capabilities` (правила таблицы `[capabilities]` манифеста, без `builtin`); `PluginModules::builtin_modules`; у `Store` методы `set_publisher`, `set_declined_replacement`, `replace` (порт заменяется плагином издателя одной записью состояния, файлы порта удаляются после неё; уже установленный плагин не заменяет порт, `AlreadyExists`), `prune_files` (удаляет пакеты и настройки, которых нет у установленных плагинов и которые не менялись дольше `Store::PRUNE_AFTER`, 10 минут; настройки встроенных модулей остаются), `save_publishers`, `load_publishers`, `save_role`, `load_role` и `prune_roles` (файлы `<data>/plugins/catalog/publishers.json` и `<data>/plugins/catalog/roles/pub-<имя>.json`). `Store::remove` порта забывает и отказ от его замены.
+
+### Изменения после 0.1.3
+
+Что перестанет собираться в `oncl-flows` и как это исправить:
+
+- У `StoragePrompt` появились два публичных поля: `recent_key_stores: Vec<RecentKeyStore>` (список последних файловых хранилищ для быстрого выбора, не больше `MAX_RECENT_KEYSTORES`) и `remove_recent: Option<RecentKeyStoreRemover>` (обработчик удаления записи из списка в диалоге). В литералах `StoragePrompt` задайте `recent_key_stores: Vec::new()` и `remove_recent: None`, чтобы сохранить прежнее поведение.
+
+Что добавлено в `oncl-flows`:
+
+- тип `RecentKeyStore` (путь к файлу, вид хранилища и для `PKCS12` необязательные публичные сведения сертификата — CN, организация и срок действия; конструкторы `from_path`, `from_opened`, `from_cert_info`, проверки `is_supported` и `has_details`), тип `RecentKeyStoreRemover` и константа `MAX_RECENT_KEYSTORES` (5);
+- у трейта `RecentPathStore` методы по умолчанию `load_recent`, `save_recent` и `remove_recent`. Существующие реализации `RecentPathStore` продолжают собираться без изменений: `load_recent` оборачивает `load` в запись `PKCS12`, `save_recent` вызывает `save`, а `remove_recent` ничего не делает.
 
 ## 7. Цепочка SDK и проверка пакетов
 

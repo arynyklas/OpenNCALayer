@@ -7,8 +7,8 @@ mod scripted;
 use oncl_flows::{
     Action, Availability, ChainPolicy, ConfirmPrompt, FileRead, KeyChecks, KeyChooser, KeyFilter,
     KeyFlow, KeyOrder, KeyRequest, Locale, MessageKind, MessagePrompt, OcspCache, OpenError,
-    PasswordRules, Prompt, Prompter, ReaderEntry, Readers, SavePrompt, StartPath, StorageKind,
-    WrongPin, lock_dialog_flow,
+    PasswordRules, Prompt, Prompter, ReaderEntry, Readers, RecentKeyStore, RecentPathStore,
+    SavePrompt, StartPath, StorageKind, WrongPin, lock_dialog_flow,
 };
 use oncl_pki::http::{HttpError, HttpMethod, HttpReply, HttpRequest, HttpTransport};
 use oncl_pki::info::KncaCertType;
@@ -630,4 +630,134 @@ fn flow_remember_only_files() {
     };
     assert!(chooser.open(&flow).opened.is_some());
     assert_eq!(recent.saved(), None);
+}
+
+#[test]
+fn recent_key_stores_extracts_metadata_filters_by_storage_and_removes() {
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    struct RichRecentStore {
+        entries: Mutex<Vec<RecentKeyStore>>,
+        removed: Mutex<Vec<PathBuf>>,
+    }
+
+    impl RecentPathStore for RichRecentStore {
+        fn load(&self) -> Option<PathBuf> {
+            self.entries.lock().unwrap().first().map(|e| e.path.clone())
+        }
+
+        fn save(&self, p: &Path) {
+            if let Some(entry) = RecentKeyStore::from_path(p.to_path_buf(), StorageKind::Pkcs12) {
+                self.save_recent(&entry);
+            }
+        }
+
+        fn load_recent(&self) -> Vec<RecentKeyStore> {
+            self.entries.lock().unwrap().clone()
+        }
+
+        fn save_recent(&self, entry: &RecentKeyStore) {
+            let mut entries = self.entries.lock().unwrap();
+            entries.retain(|e| e.path != entry.path);
+            entries.insert(0, entry.clone());
+        }
+
+        fn remove_recent(&self, path: &Path) {
+            self.entries.lock().unwrap().retain(|e| e.path != path);
+            self.removed.lock().unwrap().push(path.to_path_buf());
+        }
+    }
+
+    let key = synthetic(KEY);
+    let temp = tempfile::tempdir().unwrap();
+    let jks_path = temp.path().join("store.jks");
+    std::fs::write(&jks_path, b"not-a-real-jks-just-a-file").unwrap();
+
+    // Pre-populate with a JKS entry only: a PKCS12-only flow must neither list it nor leak it
+    // into `recent_path`.
+    let store_impl = Arc::new(RichRecentStore {
+        entries: Mutex::new(vec![
+            RecentKeyStore::from_path(jks_path.clone(), StorageKind::Jks).unwrap(),
+        ]),
+        removed: Mutex::new(Vec::new()),
+    });
+
+    // Opening a PKCS#12 file saves certificate metadata (CN, validity) via `save_recent`.
+    let prompter = Arc::new(ScriptedPrompter::new(vec![
+        store(KEY),
+        Step::CancelStorage,
+        Step::CancelStorage,
+    ]));
+    let chooser = KeyChooser {
+        prompter: prompter.clone(),
+        recent: store_impl.clone(),
+        http: Arc::new(Offline),
+        ocsp_cache: Arc::new(OcspCache::new()),
+        clock: OffsetDateTime::now_utc,
+        tokens: Tokens::disabled(),
+    };
+    let pkcs12_only = KeyFlow {
+        storages: vec![StorageKind::Pkcs12],
+        start: StartPath::Recent,
+        remember: true,
+        ..flow()
+    };
+    let opened = chooser.open(&pkcs12_only).opened.unwrap();
+    let entries = opened.entries();
+    // First prompt had only a disallowed JKS entry: neither listed nor pre-filled.
+    let first_prompt = &prompter.storage_prompts()[0];
+    assert!(first_prompt.recent_key_stores.is_empty());
+    assert_eq!(first_prompt.recent_path, None);
+
+    // JKS strips cert metadata; tokens and empty paths return None.
+    let jks_meta =
+        RecentKeyStore::from_opened(jks_path.clone(), StorageKind::Jks, entries).unwrap();
+    assert_eq!(jks_meta.common_name, None);
+    assert_eq!(jks_meta.organization, None);
+    assert_eq!(jks_meta.not_before, None);
+    assert_eq!(jks_meta.not_after, None);
+    assert_eq!(
+        RecentKeyStore::from_opened(key.path.clone(), KAZTOKEN, entries),
+        None
+    );
+    assert_eq!(
+        RecentKeyStore::from_opened(PathBuf::new(), StorageKind::Pkcs12, entries),
+        None
+    );
+
+    let saved = store_impl.load_recent();
+    assert_eq!(saved[0].path, key.path);
+    assert_eq!(saved[0].storage, StorageKind::Pkcs12);
+    assert!(saved[0].common_name.is_some());
+    assert!(saved[0].not_before.is_some());
+    assert!(saved[0].not_after.is_some());
+
+    // Next PKCS12-only prompt filters out the JKS entry and keeps the PKCS12 entry.
+    assert!(chooser.open(&pkcs12_only).opened.is_none());
+    let prompts = prompter.storage_prompts();
+    assert_eq!(prompts[1].recent_key_stores.len(), 1);
+    assert_eq!(prompts[1].recent_key_stores[0].path, key.path);
+    assert_eq!(prompts[1].recent_path, Some(key.path.clone()));
+
+    // Removing through the prompt's remover persists to RecentPathStore::remove_recent.
+    prompts[1]
+        .remove_recent
+        .as_ref()
+        .expect("remover present for StartPath::Recent")
+        .remove(&key.path);
+    assert_eq!(*store_impl.removed.lock().unwrap(), vec![key.path.clone()]);
+
+    // JKS-only flow sees only the existing JKS entry.
+    let jks_only = KeyFlow {
+        storages: vec![StorageKind::Jks],
+        start: StartPath::Recent,
+        remember: true,
+        ..flow()
+    };
+    assert!(chooser.open(&jks_only).opened.is_none());
+    let prompts = prompter.storage_prompts();
+    assert_eq!(prompts[2].recent_key_stores.len(), 1);
+    assert_eq!(prompts[2].recent_key_stores[0].path, jks_path);
+    assert_eq!(prompts[2].recent_path, Some(jks_path));
 }

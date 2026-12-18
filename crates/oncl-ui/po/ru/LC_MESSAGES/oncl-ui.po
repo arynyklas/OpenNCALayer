@@ -628,3 +628,6 @@ msgstr "Продлить подписи"
 
 msgid "Inspect details"
 msgstr "Открыть сведения"
+
+msgid "Remove from recent"
+msgstr "Удалить из недавних"

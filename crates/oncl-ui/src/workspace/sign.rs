@@ -663,7 +663,7 @@ fn toggle_favorite(open: &Rc<Workspace>) {
         };
         st.remembered
             .toggle_favorite(&full(cand.sha256.as_ref()), &cand.subject);
-        if let Err(e) = st.remembered.save(&open.services.settings_path) {
+        if let Err(e) = st.remembered.save_favorites(&open.services.settings_path) {
             tracing::warn!(error = %e, "cannot save the favourite certificates");
         }
     }
@@ -932,8 +932,11 @@ fn signed(open: &Rc<Workspace>, outcome: Outcome) {
                     st.remembered.remember_file(file);
                 }
                 st.remembered.remember_key_store(&store);
-                if let Err(e) = st.remembered.save(&open.services.settings_path) {
+                if let Err(e) = st.remembered.save_files(&open.services.settings_path) {
                     tracing::warn!(error = %e, "cannot save the recent files");
+                }
+                if let Err(e) = st.remembered.save_key_stores(&open.services.settings_path) {
+                    tracing::warn!(error = %e, "cannot save the recent key stores");
                 }
             }
             end_with_report(open, &done);

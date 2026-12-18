@@ -32,9 +32,10 @@ pub use page_file::{
 pub use page_pin::{ASK_EVERY_TIME_AT, PagePins, PinFrom, PinRefusal, PinUse, page_pin_text};
 pub use prompt::{
     Action, Busy, BusyPrompt, ChoiceAnswer, ChoicePrompt, ConfirmPrompt, CsrAnswer, CsrPrompt,
-    FileKind, FilePrompt, ImportAnswer, ImportPrompt, KeyCandidate, KeyPrompt, Locale, MessageKind,
-    MessagePrompt, OpenError, PasswordPrompt, PathFilter, PathMode, PathPrompt, Prompt, Prompter,
-    ReaderPrompt, RecentPathStore, SavePrompt, StorageAnswer, StorageKind, StoragePrompt,
+    FileKind, FilePrompt, ImportAnswer, ImportPrompt, KeyCandidate, KeyPrompt, Locale,
+    MAX_RECENT_KEYSTORES, MessageKind, MessagePrompt, OpenError, PasswordPrompt, PathFilter,
+    PathMode, PathPrompt, Prompt, Prompter, ReaderPrompt, RecentKeyStore, RecentKeyStoreRemover,
+    RecentPathStore, SavePrompt, StorageAnswer, StorageKind, StoragePrompt,
 };
 use std::sync::{Mutex, MutexGuard, PoisonError};
 pub use tokens::{ReaderEntry, ReaderList, ReaderProblem};

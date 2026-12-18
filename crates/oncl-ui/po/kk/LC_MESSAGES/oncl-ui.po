@@ -628,3 +628,6 @@ msgstr "Қолтаңбаларды ұзарту"
 
 msgid "Inspect details"
 msgstr "Мәліметтерді ашу"
+
+msgid "Remove from recent"
+msgstr "Тізімнен жою"

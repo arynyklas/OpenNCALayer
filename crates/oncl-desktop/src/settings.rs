@@ -1,13 +1,14 @@
 //! `settings.json` in the data directory, one JSON object shared by the settings window
 //! ([`Settings`]: `locale`, `autostart`, `proxy`, `updates`, `tokens`, `ui`) and other owners
-//! of single keys (the `recentPath` of the key store dialogs). Every change is a read-modify-
-//! write of the whole object ([`update`]) that keeps the keys it does not change, unknown
-//! ones included.
+//! of single keys (the `recentKeyStores` and legacy `recentPath` of the key store dialogs).
+//! Every change is a read-modify-write of the whole object ([`update`]) that keeps the keys it
+//! does not change, unknown ones included.
 //! The file may hold a proxy password: it is written readable by its owner only (mode
 //! `0600` on Unix).
 
+use std::collections::HashSet;
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use oncl_flows::Locale;
@@ -504,6 +505,85 @@ pub fn set_autostart(path: &Path, on: bool) -> io::Result<()> {
     })
 }
 
+/// Normalizes a key store path lexically for deduplication and removal, without touching the
+/// filesystem (so missing/deleted paths still match). Relative paths (including Windows
+/// drive-relative paths such as `C:foo.p12`) are resolved against the current working
+/// directory when available; on Unix a leading `//` prefix is preserved; on Windows separators
+/// are unified and ASCII/Unicode case is folded to lowercase.
+pub fn normalize_keystore_path(path: &Path) -> String {
+    let trimmed = path.to_str().map(|s| Path::new(s.trim())).unwrap_or(path);
+    if trimmed.as_os_str().is_empty() {
+        return String::new();
+    }
+    let unix_double_slash = !cfg!(windows)
+        && trimmed
+            .to_str()
+            .is_some_and(|s| s.starts_with("//") && !s.starts_with("///"));
+    let abs = if cfg!(windows) {
+        std::path::absolute(trimmed).unwrap_or_else(|_| {
+            if trimmed.is_absolute() {
+                trimmed.to_path_buf()
+            } else {
+                std::env::current_dir()
+                    .map(|cwd| cwd.join(trimmed))
+                    .unwrap_or_else(|_| trimmed.to_path_buf())
+            }
+        })
+    } else if trimmed.is_absolute() {
+        trimmed.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(trimmed))
+            .unwrap_or_else(|_| trimmed.to_path_buf())
+    };
+    normalize_lexical(&abs, unix_double_slash)
+}
+
+/// Lexically normalizes `path`: removes `.` components, collapses `..` against preceding
+/// normal components, drops leading `..` only when `path` is rooted (`Prefix`/`RootDir`),
+/// preserves a POSIX leading `//` when `unix_double_slash` is set, and unifies separators and
+/// case on Windows.
+fn normalize_lexical(path: &Path, unix_double_slash: bool) -> String {
+    let mut normalized = PathBuf::new();
+    let mut rooted = false;
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(_) | Component::RootDir => {
+                rooted = true;
+                normalized.push(comp.as_os_str());
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(
+                    normalized.components().next_back(),
+                    Some(Component::Normal(_))
+                ) {
+                    normalized.pop();
+                } else if !rooted {
+                    normalized.push(comp.as_os_str());
+                }
+            }
+            Component::Normal(seg) => normalized.push(seg),
+        }
+    }
+    let text = normalized.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('/', "\\").to_lowercase()
+    } else if unix_double_slash {
+        format!("/{text}")
+    } else {
+        text.into_owned()
+    }
+}
+
+/// Extracts the key store path from either a legacy string entry or a rich `recentKeyStores`
+/// object (`{"path": "…", …}`).
+fn key_store_path(v: &Value) -> Option<&str> {
+    v.as_str()
+        .or_else(|| v.get("path").and_then(Value::as_str))
+        .filter(|s| !s.trim().is_empty())
+}
+
 /// The most recent paths kept.
 pub const RECENT_FILES: usize = 10;
 /// The most favourite certificates kept.
@@ -555,7 +635,18 @@ impl Remembered {
                 .unwrap_or_default()
         };
         let files = strings(RECENT_FILES_KEY);
-        let key_stores = strings(RECENT_STORES_KEY);
+        let mut seen_stores = HashSet::new();
+        let key_stores = object
+            .get(RECENT_STORES_KEY)
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| key_store_path(v).map(str::to_owned))
+                    .filter(|p| seen_stores.insert(normalize_keystore_path(Path::new(p))))
+                    .take(RECENT_FILES)
+                    .collect()
+            })
+            .unwrap_or_default();
         let favorites = object
             .get(FAVORITES_KEY)
             .and_then(Value::as_array)
@@ -579,7 +670,7 @@ impl Remembered {
         }
     }
 
-    fn store(&self, object: &mut Map<String, Value>) {
+    fn store_files(&self, object: &mut Map<String, Value>) {
         if self.files.is_empty() {
             object.remove(RECENT_FILES_KEY);
         } else {
@@ -588,14 +679,57 @@ impl Remembered {
                 Value::Array(self.files.iter().cloned().map(Value::String).collect()),
             );
         }
-        if self.key_stores.is_empty() {
+    }
+
+    fn store_key_stores(&self, object: &mut Map<String, Value>) {
+        // Read-merge-write: preserve rich metadata objects and any newer key stores added to
+        // `settings.json` by the storage dialog while this snapshot was in memory.
+        let existing: Vec<(String, Value)> = object
+            .get(RECENT_STORES_KEY)
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| {
+                        let path = key_store_path(v)?;
+                        Some((normalize_keystore_path(Path::new(path)), v.clone()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let mut seen = HashSet::new();
+        let mut values = Vec::with_capacity(RECENT_FILES);
+        for path in &self.key_stores {
+            if values.len() >= RECENT_FILES {
+                break;
+            }
+            let key = normalize_keystore_path(Path::new(path));
+            if key.is_empty() || !seen.insert(key.clone()) {
+                continue;
+            }
+            let value = existing
+                .iter()
+                .find(|(k, v)| *k == key && v.is_object())
+                .map(|(_, v)| v.clone())
+                .unwrap_or_else(|| Value::String(path.clone()));
+            values.push(value);
+        }
+        for (key, value) in existing {
+            if values.len() >= RECENT_FILES {
+                break;
+            }
+            if !key.is_empty() && seen.insert(key) {
+                values.push(value);
+            }
+        }
+        if values.is_empty() {
             object.remove(RECENT_STORES_KEY);
         } else {
-            object.insert(
-                RECENT_STORES_KEY.to_owned(),
-                Value::Array(self.key_stores.iter().cloned().map(Value::String).collect()),
-            );
+            object.insert(RECENT_STORES_KEY.to_owned(), Value::Array(values));
         }
+    }
+
+    fn store_favorites(&self, object: &mut Map<String, Value>) {
         if self.favorites.is_empty() {
             object.remove(FAVORITES_KEY);
         } else {
@@ -613,6 +747,12 @@ impl Remembered {
         }
     }
 
+    fn store(&self, object: &mut Map<String, Value>) {
+        self.store_files(object);
+        self.store_key_stores(object);
+        self.store_favorites(object);
+    }
+
     /// Puts `file` first, once, and keeps [`RECENT_FILES`].
     pub fn remember_file(&mut self, file: &str) {
         self.files.retain(|f| f != file);
@@ -620,9 +760,12 @@ impl Remembered {
         self.files.truncate(RECENT_FILES);
     }
 
-    /// Puts the key store `file` first, once, and keeps [`RECENT_FILES`].
+    /// Puts the key store `file` first, once (deduplicated via [`normalize_keystore_path`]),
+    /// and keeps [`RECENT_FILES`].
     pub fn remember_key_store(&mut self, file: &str) {
-        self.key_stores.retain(|f| f != file);
+        let key = normalize_keystore_path(Path::new(file));
+        self.key_stores
+            .retain(|f| normalize_keystore_path(Path::new(f)) != key);
         self.key_stores.insert(0, file.to_owned());
         self.key_stores.truncate(RECENT_FILES);
     }
@@ -658,13 +801,48 @@ impl Remembered {
         update(path, |object| self.store(object))
     }
 
+    /// Writes only `recentFiles` into `path`, leaving `recentKeyStores`, `favoriteCertificates`
+    /// and all other keys untouched.
+    ///
+    /// # Errors
+    ///
+    /// As [`update`].
+    pub fn save_files(&self, path: &Path) -> io::Result<()> {
+        update(path, |object| self.store_files(object))
+    }
+
+    /// Merges and writes only `recentKeyStores` into `path`, preserving rich metadata objects
+    /// and entries added concurrently by the storage dialog, while leaving `recentFiles`,
+    /// `favoriteCertificates` and all other keys untouched.
+    ///
+    /// # Errors
+    ///
+    /// As [`update`].
+    pub fn save_key_stores(&self, path: &Path) -> io::Result<()> {
+        update(path, |object| self.store_key_stores(object))
+    }
+
+    /// Writes only `favoriteCertificates` into `path`, leaving `recentFiles`, `recentKeyStores`
+    /// and all other keys untouched.
+    ///
+    /// # Errors
+    ///
+    /// As [`update`].
+    pub fn save_favorites(&self, path: &Path) -> io::Result<()> {
+        update(path, |object| self.store_favorites(object))
+    }
+
     /// Forgets every remembered file and favourite in the file `path`; other keys stay.
     ///
     /// # Errors
     ///
     /// As [`update`].
     pub fn clear(path: &Path) -> io::Result<()> {
-        Remembered::default().save(path)
+        update(path, |object| {
+            object.remove(RECENT_FILES_KEY);
+            object.remove(RECENT_STORES_KEY);
+            object.remove(FAVORITES_KEY);
+        })
     }
 }
 
@@ -721,6 +899,175 @@ mod remembered_tests {
         let loaded = Remembered::from_object(&object);
         assert!(loaded.favorites.is_empty());
         assert_eq!(loaded.files, ["ok"]);
+    }
+
+    #[test]
+    fn remembered_reads_mixed_recent_keystores_and_preserves_rich_metadata() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("settings.json");
+        let rich = serde_json::json!({
+            "path": "/keys/rich.p12",
+            "storage": "PKCS12",
+            "CN": "IVANOV IVAN",
+            "O": "ACME LLP",
+            "notBefore": "2025-01-01T00:00:00Z",
+            "notAfter": "2026-01-01T00:00:00Z"
+        });
+        let initial = serde_json::json!({
+            "recentKeyStores": [
+                rich,
+                "/keys/legacy.p12",
+                {"path": ""},
+                42
+            ]
+        });
+        std::fs::write(&f, serde_json::to_vec(&initial).unwrap()).unwrap();
+
+        let mut r = Remembered::load(&f).unwrap();
+        assert_eq!(r.key_stores, ["/keys/rich.p12", "/keys/legacy.p12"]);
+
+        // Saving after remembering another document and keystore keeps rich metadata intact.
+        r.remember_file("doc.pdf");
+        r.remember_key_store("/keys/new.p12");
+        r.save(&f).unwrap();
+
+        let raw: Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+        let arr = raw[RECENT_STORES_KEY].as_array().unwrap();
+        assert_eq!(arr.len(), 3);
+        assert_eq!(arr[0], Value::String("/keys/new.p12".to_owned()));
+        assert_eq!(arr[1], rich, "rich metadata object must be preserved");
+        assert_eq!(arr[2], Value::String("/keys/legacy.p12".to_owned()));
+    }
+
+    #[test]
+    fn toggling_favorite_in_open_workspace_never_wipes_storage_dialog_keystores() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("settings.json");
+
+        // Workspace starts with an empty snapshot.
+        let mut ws = Remembered::load(&f).unwrap();
+        assert!(ws.key_stores.is_empty());
+
+        // Meanwhile StorageDialog writes a rich key store into settings.json.
+        let from_dialog = serde_json::json!({
+            "path": "/keys/dialog.p12",
+            "storage": "PKCS12",
+            "CN": "DIALOG USER"
+        });
+        update(&f, |obj| {
+            obj.insert(
+                RECENT_STORES_KEY.to_owned(),
+                Value::Array(vec![from_dialog.clone()]),
+            );
+        })
+        .unwrap();
+
+        // User toggles a favorite in Workspace and saves favorites (and even full save).
+        let fp = "ab".repeat(32);
+        assert_eq!(ws.toggle_favorite(&fp, "My cert"), Some(true));
+        ws.save_favorites(&f).unwrap();
+        let raw: Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+        assert_eq!(raw[RECENT_STORES_KEY], serde_json::json!([from_dialog]));
+        assert_eq!(raw[FAVORITES_KEY].as_array().unwrap().len(), 1);
+
+        // Even a full `Remembered::save` with a stale snapshot preserves disk key stores.
+        ws.save(&f).unwrap();
+        let raw: Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+        assert_eq!(raw[RECENT_STORES_KEY], serde_json::json!([from_dialog]));
+
+        // Deduplication in `from_object` and `remember_key_store` uses normalized paths.
+        let p = d.path().join("sub").join("..").join("a.p12");
+        let canonical = d.path().join("a.p12");
+        let p_str = p.to_string_lossy().into_owned();
+        let c_str = canonical.to_string_lossy().into_owned();
+        let obj: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "recentKeyStores": [c_str, p_str]
+        }))
+        .unwrap();
+        let mut loaded = Remembered::from_object(&obj);
+        assert_eq!(loaded.key_stores.len(), 1);
+        loaded.remember_key_store(&p_str);
+        assert_eq!(loaded.key_stores.len(), 1);
+        assert_eq!(loaded.key_stores[0], p_str);
+    }
+
+    #[test]
+    fn normalize_keystore_path_handles_dotdot_unc_case_slashes_and_drive_relative() {
+        // Empty / whitespace-only returns empty.
+        assert_eq!(normalize_keystore_path(Path::new("")), "");
+        assert_eq!(normalize_keystore_path(Path::new("   ")), "");
+
+        // Rooted `..` drops above root; unrooted `..` is preserved.
+        assert_eq!(
+            normalize_lexical(Path::new("../a/../b.p12"), false),
+            if cfg!(windows) {
+                r"..\b.p12"
+            } else {
+                "../b.p12"
+            }
+        );
+        assert_eq!(
+            normalize_lexical(Path::new("a/../../b.p12"), false),
+            if cfg!(windows) {
+                r"..\b.p12"
+            } else {
+                "../b.p12"
+            }
+        );
+
+        // Unix leading `//` prefix does not collide with single `/`.
+        #[cfg(unix)]
+        {
+            assert_ne!(
+                normalize_lexical(Path::new("/host/share/a.p12"), true),
+                normalize_lexical(Path::new("/host/share/a.p12"), false)
+            );
+            assert_eq!(
+                normalize_keystore_path(Path::new("//host/share/a.p12")),
+                "//host/share/a.p12"
+            );
+            assert_ne!(
+                normalize_keystore_path(Path::new("//host/share/a.p12")),
+                normalize_keystore_path(Path::new("/host/share/a.p12"))
+            );
+            assert_eq!(normalize_keystore_path(Path::new("/../../a.p12")), "/a.p12");
+        }
+
+        #[cfg(windows)]
+        {
+            let d = tempfile::tempdir().unwrap();
+            let base = d.path().join("Keys").join("User.P12");
+            let slash_upper = base.to_string_lossy().replace('\\', "/").to_uppercase();
+            let with_dotdot = d
+                .path()
+                .join("Keys")
+                .join("sub")
+                .join("..")
+                .join("user.p12");
+            assert_eq!(
+                normalize_keystore_path(&base),
+                normalize_keystore_path(Path::new(&slash_upper))
+            );
+            assert_eq!(
+                normalize_keystore_path(&base),
+                normalize_keystore_path(&with_dotdot)
+            );
+
+            // UNC normalization across slashes, case, and `..`.
+            assert_eq!(
+                normalize_keystore_path(Path::new(r"\\HOST\Share\dir\..\Key.P12")),
+                normalize_keystore_path(Path::new("//host/share/key.p12"))
+            );
+
+            // Drive-relative path (`<drive>:foo.p12`) resolves via `std::path::absolute`.
+            let cwd = std::env::current_dir().unwrap();
+            let cwd_str = cwd.to_string_lossy();
+            if let Some(drive) = cwd_str.chars().next().filter(|c| c.is_ascii_alphabetic()) {
+                let drive_rel = format!("{drive}:foo.p12");
+                let expected = normalize_keystore_path(&cwd.join("foo.p12"));
+                assert_eq!(normalize_keystore_path(Path::new(&drive_rel)), expected);
+            }
+        }
     }
 }
 

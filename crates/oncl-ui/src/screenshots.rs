@@ -418,8 +418,8 @@ fn wizard_services() -> TlsWizardServices {
 #[ignore = "writes screenshots to target/screenshots"]
 fn workspace_screenshots() {
     use crate::ui::{
-        PluginGroupRow, PluginOperationRow, PluginsState, ReportRow, SigningState, StorageDialog,
-        StorageRow, ToolState, WorkspaceWindow,
+        PluginGroupRow, PluginOperationRow, PluginsState, RecentStoreRow, ReportRow, SigningState,
+        StorageDialog, StorageRow, ToolState, WorkspaceWindow,
     };
     use slint::{ModelRc, SharedString, StandardListViewItem, VecModel};
 
@@ -484,6 +484,54 @@ fn workspace_screenshots() {
         ui.set_error(error.into());
         ui.show().unwrap();
         save(&last, 520, 480, &format!("storage-{code}"));
+        ui.hide().unwrap();
+    }
+
+    // StorageDialog with recent key stores (RU).
+    {
+        let ui = StorageDialog::new().unwrap();
+        select_language(Locale::Ru);
+        ui.set_origin("https://esf.gov.kz".into());
+        ui.set_authenticate(false);
+        ui.set_storages(ModelRc::new(VecModel::from(vec![
+            StorageRow {
+                label: "Файл PKCS#12 (.p12, .pfx)".into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Файл Java KeyStore (.jks)".into(),
+                supported: true,
+                token: false,
+            },
+            StorageRow {
+                label: "Kaztoken".into(),
+                supported: false,
+                token: true,
+            },
+        ])));
+        ui.set_selected(0);
+        ui.set_path("keys/GOST512_corp.p12".into());
+        ui.set_can_remove_recent(true);
+        ui.set_recent_stores(ModelRc::new(VecModel::from(vec![
+            RecentStoreRow {
+                title: "ТЕСТОВ ТЕСТ".into(),
+                subtitle: "ТОО «Акме Инжиниринг и Информационные Технологии Казахстан» · 01.03.2026 – 01.03.2027".into(),
+                path: "keys/GOST512_corp.p12".into(),
+            },
+            RecentStoreRow {
+                title: "ТЕСТОВ ТЕСТ".into(),
+                subtitle: "15.01.2026 – 15.01.2027".into(),
+                path: "keys/GOST512_personal.p12".into(),
+            },
+            RecentStoreRow {
+                title: "keys/legacy_store.jks".into(),
+                subtitle: "".into(),
+                path: "keys/legacy_store.jks".into(),
+            },
+        ])));
+        ui.show().unwrap();
+        save(&last, 520, 720, "storage-recent-ru");
         ui.hide().unwrap();
     }
 

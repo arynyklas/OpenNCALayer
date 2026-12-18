@@ -7,7 +7,7 @@ use oncl_builtin_tests::basics::{Basics, MODULE_NAME};
 use oncl_builtin_tests::scripted::{MemoryRecentPath, ScriptedPrompter, Step};
 use oncl_flows::{
     Locale, OpenError, Prompt, Prompter, ReaderEntry, ReaderList, ReaderProblem, ReaderPrompt,
-    StorageKind,
+    RecentPathStore, StorageKind,
 };
 use oncl_pki::cms::verify;
 use oncl_pki::pkcs12::load;
@@ -284,7 +284,11 @@ fn recent_path_not_saved_for_token() {
     );
     signer_cert(&sign(&s.basics, &["AKKaztokenStore"]));
     assert_eq!(s.recent.saved(), None);
-    assert_eq!(s.prompter.storage_prompts()[0].recent_path, Some(before));
+    assert_eq!(s.recent.load(), Some(before));
+    // `load_recent()` filters saved entries against `allowedStorages`, so a token-only
+    // prompt (without PKCS12) is not handed a `.p12` path.
+    assert_eq!(s.prompter.storage_prompts()[0].recent_path, None);
+    assert!(s.prompter.storage_prompts()[0].recent_key_stores.is_empty());
 }
 
 #[test]

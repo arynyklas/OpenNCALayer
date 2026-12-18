@@ -10,12 +10,14 @@
 use crate::filter::Availability;
 use crate::live::LiveAvailability;
 use crate::tokens::{ReaderList, open_error};
-use oncl_pki::info::CertInfo;
+use oncl_pki::info::{CertInfo, cert_info};
 use oncl_pki::jks::{self, JksError};
 use oncl_pki::pkcs12::{self, KeyEntry, Pkcs12Error};
 use oncl_token::{TokenKind, Tokens};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 /// Dialog language, from the request's `locale`.
@@ -160,6 +162,138 @@ pub enum OpenError {
     TokenFailure,
 }
 
+/// Maximum number of recent file-based key stores offered by the storage dialog.
+pub const MAX_RECENT_KEYSTORES: usize = 5;
+
+/// A remembered file-based key store shown in the storage dialog.
+///
+/// Only public metadata (path, storage kind, and for PKCS#12 the first certificate's subject
+/// CN, organization and validity period) is kept — never passwords, PINs or private keys.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentKeyStore {
+    /// Path to the key store file.
+    pub path: PathBuf,
+    /// File storage kind (`StorageKind::Pkcs12` or `StorageKind::Jks`).
+    pub storage: StorageKind,
+    /// First subject CN of the certificate (PKCS#12 only).
+    pub common_name: Option<String>,
+    /// First subject O of the certificate (PKCS#12 only).
+    pub organization: Option<String>,
+    /// Start of the certificate's validity period in UTC (PKCS#12 only).
+    pub not_before: Option<OffsetDateTime>,
+    /// End of the certificate's validity period in UTC (PKCS#12 only).
+    pub not_after: Option<OffsetDateTime>,
+}
+
+impl RecentKeyStore {
+    /// Whether `storage` can be remembered as a recent file-based key store (`PKCS12` or `JKS`).
+    pub fn is_supported(storage: StorageKind) -> bool {
+        matches!(storage, StorageKind::Pkcs12 | StorageKind::Jks)
+    }
+
+    /// Whether certificate metadata is stored and shown for `storage` (`PKCS12` only; `JKS`
+    /// keeps only the path and storage kind).
+    pub fn has_details(storage: StorageKind) -> bool {
+        storage == StorageKind::Pkcs12
+    }
+
+    /// A remembered entry without certificate metadata. Returns `None` for unsupported storages
+    /// or an empty path.
+    pub fn from_path(path: PathBuf, storage: StorageKind) -> Option<Self> {
+        if !Self::is_supported(storage) || path.as_os_str().is_empty() {
+            return None;
+        }
+        Some(RecentKeyStore {
+            path,
+            storage,
+            common_name: None,
+            organization: None,
+            not_before: None,
+            not_after: None,
+        })
+    }
+
+    /// Builds a remembered entry from an already-parsed certificate's [`CertInfo`].
+    ///
+    /// Returns `None` for non-file storages (only [`StorageKind::Pkcs12`] and
+    /// [`StorageKind::Jks`] are supported) or an empty path. For [`StorageKind::Jks`],
+    /// certificate metadata is omitted. For [`StorageKind::Pkcs12`], subject CN, organization
+    /// and validity dates are taken from `info`.
+    pub fn from_cert_info(
+        path: PathBuf,
+        storage: StorageKind,
+        info: Option<&CertInfo>,
+    ) -> Option<Self> {
+        let mut entry = Self::from_path(path, storage)?;
+        if !Self::has_details(storage) {
+            return Some(entry);
+        }
+        if let Some(info) = info {
+            entry.common_name = info
+                .subject_cn
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            entry.organization = info
+                .organization
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            entry.not_before = Some(info.not_before);
+            entry.not_after = Some(info.not_after);
+        }
+        Some(entry)
+    }
+
+    /// Builds a remembered entry from an opened key store's `entries`.
+    ///
+    /// Returns `None` for non-file storages (only [`StorageKind::Pkcs12`] and
+    /// [`StorageKind::Jks`] are supported) or an empty path. For [`StorageKind::Jks`],
+    /// certificate metadata is omitted. For [`StorageKind::Pkcs12`], subject CN, organization
+    /// and validity dates are taken from the first entry's certificate.
+    pub fn from_opened(path: PathBuf, storage: StorageKind, entries: &[KeyEntry]) -> Option<Self> {
+        if !Self::has_details(storage) {
+            return Self::from_path(path, storage);
+        }
+        let info = entries.first().map(|first| cert_info(&first.cert));
+        Self::from_cert_info(path, storage, info.as_ref())
+    }
+}
+
+/// Handle allowing the storage dialog to remove an entry from the underlying
+/// [`RecentPathStore`]. Clones share the store; two handles are equal when they refer to the
+/// same store.
+#[derive(Clone)]
+pub struct RecentKeyStoreRemover(Arc<dyn RecentPathStore>);
+
+impl RecentKeyStoreRemover {
+    /// Wraps `store` so the storage dialog can remove remembered entries through it.
+    pub fn new(store: Arc<dyn RecentPathStore>) -> Self {
+        RecentKeyStoreRemover(store)
+    }
+
+    /// Removes `path` from the remembered key stores.
+    pub fn remove(&self, path: &Path) {
+        self.0.remove_recent(path);
+    }
+}
+
+impl PartialEq for RecentKeyStoreRemover {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for RecentKeyStoreRemover {}
+
+impl fmt::Debug for RecentKeyStoreRemover {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("RecentKeyStoreRemover")
+    }
+}
+
 /// The storage dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoragePrompt {
@@ -173,6 +307,11 @@ pub struct StoragePrompt {
     pub storages: Vec<StorageKind>,
     /// Path to pre-fill: the last opened file, or the one just tried on a retry.
     pub recent_path: Option<PathBuf>,
+    /// Recently opened file-based key stores to offer (most recent first, at most
+    /// [`MAX_RECENT_KEYSTORES`]).
+    pub recent_key_stores: Vec<RecentKeyStore>,
+    /// Removes a recent key store when the user deletes it from the dialog.
+    pub remove_recent: Option<RecentKeyStoreRemover>,
     /// Why the previous answer failed, on a retry.
     pub error: Option<OpenError>,
     /// A line the dialog shows besides the request, e.g. the file to be signed.
@@ -733,12 +872,28 @@ pub trait Prompter: Send + Sync {
     fn reader(&self, p: &ReaderPrompt) -> Prompt<String>;
 }
 
-/// Where the last opened key store path is kept (`recentPath` of settings.json).
+/// Where the recently opened key stores are kept (`recentKeyStores` / legacy `recentPath` of
+/// `settings.json`).
 pub trait RecentPathStore: Send + Sync {
     /// The last saved path.
     fn load(&self) -> Option<PathBuf>;
     /// Remembers `p`.
     fn save(&self, p: &Path);
+    /// Recently opened file-based key stores, most recent first (at most
+    /// [`MAX_RECENT_KEYSTORES`]). Default wraps [`RecentPathStore::load`] as a `PKCS12` entry.
+    fn load_recent(&self) -> Vec<RecentKeyStore> {
+        self.load()
+            .and_then(|path| RecentKeyStore::from_path(path, StorageKind::Pkcs12))
+            .into_iter()
+            .collect()
+    }
+    /// Remembers an opened file-based key store and its public certificate metadata. Default
+    /// calls [`RecentPathStore::save`] with `entry.path`.
+    fn save_recent(&self, entry: &RecentKeyStore) {
+        self.save(&entry.path);
+    }
+    /// Removes `path` from the remembered key stores. Default does nothing.
+    fn remove_recent(&self, _path: &Path) {}
 }
 
 #[cfg(test)]
