@@ -7,8 +7,7 @@
 //! - [`check`] is the gate before publishing: the format, validity,
 //!   asset URLs on the project's releases ([`check_asset_urls`]), `seq` growth against the
 //!   base branch and, with a [`Remote`], that every asset answers `HEAD` with 200 and,
-//!   behind flags, that new versions passed `vm-smoke` and new `stable` versions
-//!   `conformance`.
+//!   behind flags, that new `stable` versions passed `vm-smoke` and `conformance`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -725,8 +724,8 @@ pub struct CheckOptions<'a> {
     /// The git revision of the base branch whose indexes `seq` must grow from; `None` skips
     /// it (the schema, expiry and URLs are still checked).
     pub base: Option<&'a str>,
-    /// Require [`VM_SMOKE`] = `success` on the tag of every version new against `base`.
-    /// Needs a [`Remote`].
+    /// Require [`VM_SMOKE`] = `success` on the tag of every `stable` version new against
+    /// `base`; `beta` versions are not gated. Needs a [`Remote`].
     pub vm_smoke: bool,
     /// Require [`CONFORMANCE`] = `success` on the tag of every `stable` version new
     /// against `base`; `beta` versions are not gated. Needs a [`Remote`].
@@ -775,7 +774,7 @@ fn read_valid(bytes: &[u8], channel: Channel, now: OffsetDateTime) -> anyhow::Re
 /// Checks the indexes in `dir`: each is valid at `options.now` ([`read_valid`]) and passes
 /// [`check_asset_urls`]; against `options.base`, a changed index has a greater `seq` and no
 /// index is removed. With `remote`, every asset URL answers `HEAD` with 200, if
-/// `options.vm_smoke` every new version passed `vm-smoke`, and if `options.conformance`
+/// `options.vm_smoke` every new `stable` version passed `vm-smoke`, and if `options.conformance`
 /// every new `stable` version passed `conformance`.
 ///
 /// A `dir` that does not exist (no index published yet) passes with nothing checked,
@@ -865,7 +864,7 @@ pub fn check(
                 }
             }
             let gates = [
-                (options.vm_smoke, VM_SMOKE),
+                (options.vm_smoke && channel == Channel::Stable, VM_SMOKE),
                 (
                     options.conformance && channel == Channel::Stable,
                     CONFORMANCE,

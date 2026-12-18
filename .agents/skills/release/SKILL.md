@@ -32,7 +32,7 @@ Authoritative procedure: `docs/dev/release.md`. Read the section you need; do no
 
 ## What the maintainer does next (do not do it)
 
-Signed tag `v<version>` -> `release.yml` builds draft and opens `updates/v<version>` PR -> maintainer publishes draft after `vm-smoke`/`mac-smoke.yml`, runs `cargo xtask tuf update --keys <dir>`, `cargo xtask tuf check --no-timestamp --base origin/main`, and `cargo xtask index check updates/v1 --base origin/main --vm-smoke --conformance`, pushes, merges (sections 2, 3, and 10).
+Signed tag `v<version>` -> `release.yml` builds draft and opens `updates/v<version>` PR -> maintainer publishes draft after `mac-smoke.yml` (plus `vm-smoke` for `stable`; `conformance` also gates the `stable` index PR), runs `cargo xtask tuf update --keys <dir>`, `cargo xtask tuf check --no-timestamp --base origin/main`, and `cargo xtask index check updates/v1 --base origin/main --vm-smoke --conformance`, pushes, merges (sections 2, 3, and 10).
 
 ## Verify an index PR (read-only)
 

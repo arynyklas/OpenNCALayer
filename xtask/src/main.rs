@@ -382,7 +382,7 @@ enum IndexCommand {
         #[arg(long)]
         no_base: bool,
         /// Require the `vm-smoke` commit status to be `success` on the tag of every new
-        /// version.
+        /// `stable` version (`beta` is not gated).
         #[arg(long, conflicts_with = "offline")]
         vm_smoke: bool,
         /// Require the `conformance` commit status to be `success` on the tag of every new

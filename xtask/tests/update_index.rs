@@ -422,7 +422,7 @@ fn pair(tag: &str, context: &str) -> (String, String) {
 
 #[test]
 fn network_checks_go_through_the_remote() {
-    let Some((_repo, dir)) = repository_with_index() else {
+    let Some((repo, dir)) = repository_with_index() else {
         return;
     };
     let assets = release_assets(NEXT_TAG, &[Flavor::WinX64, Flavor::Osx], None);
@@ -440,17 +440,33 @@ fn network_checks_go_through_the_remote() {
         vm_smoke: true,
         ..options(Some("HEAD"))
     };
+    // `beta` versions are not gated by `vm-smoke`.
+    let unsmoked_beta = FakeRemote::new(None, &[]);
+    index::check(&dir, &gated, Some(&unsmoked_beta)).unwrap();
+    assert!(unsmoked_beta.asked().is_empty());
+
+    // A new `stable` version (even when also added to `beta` in the same PR) requires `vm-smoke`.
+    let stable = release_assets(STABLE_TAG, &[Flavor::WinX64], None);
+    index::add(&dir, Channel::Stable, STABLE_TAG, stable.path(), 100, now()).unwrap();
+    index::add(&dir, Channel::Beta, STABLE_TAG, stable.path(), 100, now()).unwrap();
     let unsmoked = FakeRemote::new(None, &[(TAG, index::VM_SMOKE)]);
     let result = index::check(&dir, &gated, Some(&unsmoked));
     assert!(error_text(result).contains("vm-smoke"));
     // Another context's success does not count.
-    let other = FakeRemote::new(None, &[(NEXT_TAG, index::CONFORMANCE)]);
+    let other = FakeRemote::new(None, &[(STABLE_TAG, index::CONFORMANCE)]);
     let result = index::check(&dir, &gated, Some(&other));
-    assert!(error_text(result).contains("v0.2.0-beta.2 has no successful vm-smoke status"));
-    let smoked = FakeRemote::new(None, &[(NEXT_TAG, index::VM_SMOKE)]);
+    assert!(error_text(result).contains("v0.2.0 has no successful vm-smoke status"));
+    let smoked = FakeRemote::new(None, &[(STABLE_TAG, index::VM_SMOKE)]);
     index::check(&dir, &gated, Some(&smoked)).unwrap();
-    // Only the version new against the base is asked about.
-    assert_eq!(smoked.asked(), [pair(NEXT_TAG, index::VM_SMOKE)]);
+    // Asked once for the new `stable` version only, not for `beta` (even though `STABLE_TAG` is in both).
+    assert_eq!(smoked.asked(), [pair(STABLE_TAG, index::VM_SMOKE)]);
+
+    // Once committed in the base branch, the published `stable` version is not re-asked for `vm-smoke`.
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "--quiet", "-m", "stable index"]);
+    let none = FakeRemote::new(None, &[]);
+    index::check(&dir, &gated, Some(&none)).unwrap();
+    assert!(none.asked().is_empty());
 
     let result = index::check(&dir, &gated, None);
     assert!(error_text(result).contains("the vm-smoke gate needs the network"));
@@ -519,14 +535,14 @@ fn check_conformance_not_required_for_beta() {
     index::check(&dir, &gated, Some(&none)).unwrap();
     assert!(none.asked().is_empty());
 
-    // With both gates, the new beta version needs `vm-smoke` only.
+    // With both gates enabled, a new `beta` version needs neither `vm-smoke` nor `conformance`.
     let both = CheckOptions {
         vm_smoke: true,
         ..gated
     };
-    let smoked = FakeRemote::new(None, &[(NEXT_TAG, index::VM_SMOKE)]);
-    index::check(&dir, &both, Some(&smoked)).unwrap();
-    assert_eq!(smoked.asked(), [pair(NEXT_TAG, index::VM_SMOKE)]);
+    let none = FakeRemote::new(None, &[]);
+    index::check(&dir, &both, Some(&none)).unwrap();
+    assert!(none.asked().is_empty());
 }
 
 #[test]
