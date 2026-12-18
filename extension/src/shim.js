@@ -9,9 +9,10 @@
 // take over for good.
 //
 // The shim reaches the page in one of two ways:
-// - in the page's own world (Chromium; Firefox 128+ with `world: "MAIN"`): it replaces the
-//   page's globals directly and talks to the bridge with `CustomEvent`s on `document`
-//   carrying JSON strings;
+// - in the page's own world (Chromium; Firefox 128+ with `world: "MAIN"`): it wraps the
+//   page's globals with `Proxy` objects and talks to the bridge with `CustomEvent`s on
+//   `document` carrying JSON strings over a random 128-bit channel pair negotiated once at
+//   `document_start`;
 // - as an ordinary Firefox content script next to the bridge (Firefox before 128 ignores
 //   `world`): it replaces them through Xray vision (`window.wrappedJSObject`,
 //   `exportFunction`, `cloneInto`) and calls the bridge directly, with no page events. When
@@ -20,8 +21,9 @@
 (function () {
   'use strict';
 
-  const TO_EXT = '__oncl_to_ext';
-  const TO_PAGE = '__oncl_to_page';
+  // One-shot document_start handshake event; both sides remove their listener once paired.
+  const HANDSHAKE = 'c4f8a2e1d9b37065';
+  const CHANNEL_RE = /^[0-9a-f]{32}$/;
   // The property of the content-script global where the shim and the bridge meet (Xray).
   const LINK = '__oncl_link';
   const CONNECTING = 0;
@@ -76,6 +78,26 @@
   }
   // </oncl-common>
 
+  /** `value` is a 128-bit hex channel name. */
+  const isChannel = (value) => typeof value === 'string' && CHANNEL_RE.test(value);
+
+  /** A random 128-bit hex event name (32 hex chars, no identifying prefix). */
+  function randomChannel(win) {
+    const bytes = new Uint8Array(16);
+    (win.crypto || crypto).getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+    return out;
+  }
+
+  /** A distinct pair of random 128-bit channel names `{ e, p }` (to-ext, to-page). */
+  function randomPair(win) {
+    const e = randomChannel(win);
+    let p = randomChannel(win);
+    while (p === e) p = randomChannel(win);
+    return { e, p };
+  }
+
   /** Byte-ish values `send` encodes as UTF-8 text, by kind; `null` for everything else. */
   function binaryKind(data) {
     if (data === null || typeof data !== 'object') return null;
@@ -97,7 +119,9 @@
    * - `dict(object)`: a copy of a plain object of primitives in the page, for page APIs.
    */
   function pageAccess(win, sandbox) {
-    if (!sandbox) return { page: win, expose: (fn) => fn, dict: (object) => object };
+    // In the page's own world, wrapping exposed functions in a transparent `Proxy` keeps
+    // `.name`/`.length` intact while `Function.prototype.toString` reports `[native code]`.
+    if (!sandbox) return { page: win, expose: (fn) => new Proxy(fn, {}), dict: (object) => object };
     /** `value` as the page sees it: page objects reach a content script behind Xrays. */
     const waive = (value) => {
       if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
@@ -126,21 +150,74 @@
 
   /**
    * The link to the bridge through `CustomEvent`s on the page's `document`: JSON strings
-   * both ways. Calls `onFrame` with each frame from the bridge; returns the sender.
+   * both ways over a random 128-bit channel pair negotiated once at `document_start`.
+   * Calls `onFrame` with each frame from the bridge; returns the sender.
    */
   function eventLink(win, onFrame) {
     const doc = win.document;
-    doc.addEventListener(TO_PAGE, (event) => {
+    // Cache before any page script runs so later monkey-patching of `window.CustomEvent`,
+    // `document.dispatchEvent`, `EventTarget.prototype.dispatchEvent`, or `JSON` cannot
+    // intercept the private `toExt` channel name or disrupt framing.
+    const NativeCustomEvent = win.CustomEvent;
+    const dispatchEvent =
+      win.EventTarget && win.EventTarget.prototype && typeof win.EventTarget.prototype.dispatchEvent === 'function'
+        ? win.EventTarget.prototype.dispatchEvent.bind(doc)
+        : doc.dispatchEvent.bind(doc);
+    const stringify = JSON.stringify;
+    const parseJson = JSON.parse;
+    let toExt = null;
+    let toPage = null;
+    let paired = false;
+
+    function onMessage(event) {
       if (typeof event.detail !== 'string') return;
       let frame;
       try {
-        frame = JSON.parse(event.detail);
+        frame = parseJson(event.detail);
       } catch {
         return;
       }
+      if (frame !== null && typeof frame === 'object' && frame.t === 'ack') {
+        paired = true;
+        return;
+      }
       onFrame(frame);
-    });
-    return (frame) => doc.dispatchEvent(new win.CustomEvent(TO_EXT, { detail: JSON.stringify(frame) }));
+    }
+
+    function onHandshake(event) {
+      if (paired || typeof event.detail !== 'string') return;
+      let msg;
+      try {
+        msg = parseJson(event.detail);
+      } catch {
+        return;
+      }
+      if (msg === null || typeof msg !== 'object' || msg.r !== 'b') return;
+      if (!isChannel(msg.e) || !isChannel(msg.p) || msg.e === msg.p) return;
+      paired = true;
+      toExt = msg.e;
+      toPage = msg.p;
+      doc.removeEventListener(HANDSHAKE, onHandshake);
+      doc.addEventListener(toPage, onMessage);
+      dispatchEvent(new NativeCustomEvent(toExt, { detail: '{"t":"ack"}' }));
+    }
+
+    // Offer a fresh pair in case the bridge already started; otherwise wait for its offer.
+    const offer = randomPair(win);
+    toExt = offer.e;
+    toPage = offer.p;
+    doc.addEventListener(toPage, onMessage);
+    dispatchEvent(new NativeCustomEvent(HANDSHAKE, { detail: stringify({ r: 's', e: toExt, p: toPage }) }));
+    if (!paired) {
+      doc.removeEventListener(toPage, onMessage);
+      toExt = null;
+      toPage = null;
+      doc.addEventListener(HANDSHAKE, onHandshake);
+    }
+
+    return (frame) => {
+      if (toExt !== null) dispatchEvent(new NativeCustomEvent(toExt, { detail: stringify(frame) }));
+    };
   }
 
   /**
@@ -565,36 +642,56 @@
       }),
     });
 
-    function WebSocket(url) {
-      if (new.target === undefined) {
-        throw new page.TypeError(
-          "Failed to construct 'WebSocket': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
-        );
-      }
-      const args = Array.prototype.slice.call(arguments, 0, 2);
-      const parsed = args.length > 0 ? parse(url) : null;
+    function constructWebSocket(args, newTarget, ownTarget) {
+      const sliced = Array.prototype.slice.call(args, 0, 2);
+      const parsed = sliced.length > 0 ? parse(sliced[0]) : null;
       if (parsed === null || socketUrl(parsed.href) === null || !bridgeAlive()) {
         // A subclass of the page keeps its prototype (in the page's own world only: see `expose`).
-        return Reflect.construct(NativeWebSocket, args, new.target === WebSocket ? NativeWebSocket : new.target);
+        return Reflect.construct(NativeWebSocket, sliced, newTarget === ownTarget ? NativeWebSocket : newTarget);
       }
       // A virtual socket is a plain `WebSocket`, also for a subclass of the page.
       const face = new EventTarget();
       Object.setPrototypeOf(face, virtualPrototype);
-      new VirtualWebSocket(face, parsed, args);
+      new VirtualWebSocket(face, parsed, sliced);
       return face;
     }
-    const PageWebSocket = expose(WebSocket);
-    // Both kinds of socket are `instanceof WebSocket`: virtual ones inherit the native
-    // prototype (overriding every member), native ones are made with it.
-    Object.defineProperty(PageWebSocket, 'prototype', {
-      value: NativeWebSocket.prototype,
-      writable: true,
-      enumerable: false,
-      configurable: false,
-    });
-    Object.setPrototypeOf(PageWebSocket, Object.getPrototypeOf(NativeWebSocket));
-    for (const [name, value] of Object.entries(STATES)) {
-      Object.defineProperty(PageWebSocket, name, { value, enumerable: true });
+
+    let PageWebSocket;
+    if (sandbox) {
+      function WebSocket(url) {
+        void url;
+        if (new.target === undefined) {
+          throw new page.TypeError(
+            "Failed to construct 'WebSocket': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+          );
+        }
+        return constructWebSocket(arguments, new.target, WebSocket);
+      }
+      PageWebSocket = expose(WebSocket);
+      // Both kinds of socket are `instanceof WebSocket`: virtual ones inherit the native
+      // prototype (overriding every member), native ones are made with it.
+      Object.defineProperty(PageWebSocket, 'prototype', {
+        value: NativeWebSocket.prototype,
+        writable: true,
+        enumerable: false,
+        configurable: false,
+      });
+      Object.setPrototypeOf(PageWebSocket, Object.getPrototypeOf(NativeWebSocket));
+      for (const [name, value] of Object.entries(STATES)) {
+        Object.defineProperty(PageWebSocket, name, { value, enumerable: true });
+      }
+    } else {
+      // Wrapping `NativeWebSocket` in a `Proxy` preserves its native `name`, `length`,
+      // read-only `prototype`, state constants, prototype chain, and `[native code]`
+      // `Function.prototype.toString` output without touching `Function.prototype.toString`.
+      PageWebSocket = new Proxy(NativeWebSocket, {
+        construct(target, args, newTarget) {
+          return constructWebSocket(args, newTarget, PageWebSocket);
+        },
+        apply(target, thisArg, args) {
+          return Reflect.apply(target, thisArg, args);
+        },
+      });
     }
     Object.defineProperty(NativeWebSocket.prototype, 'constructor', {
       value: PageWebSocket,
@@ -636,7 +733,14 @@
         }),
       );
     }
-    Object.defineProperty(page, 'fetch', { value: expose(fetch), writable: true, enumerable: true, configurable: true });
+    const pageFetch = sandbox
+      ? expose(fetch)
+      : new Proxy(nativeFetch, {
+          apply(target, thisArg, args) {
+            return Reflect.apply(fetch, thisArg, args);
+          },
+        });
+    Object.defineProperty(page, 'fetch', { value: pageFetch, writable: true, enumerable: true, configurable: true });
   }
 
   if (typeof module === 'object' && module !== null) module.exports = installShim;

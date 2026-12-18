@@ -10,7 +10,7 @@ use oncl_pki::{
     resource::{IO_CHUNK_BYTES, ResourceScope},
     validation::Verdict,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
 pub struct PdfSignProfile {
@@ -74,6 +74,29 @@ pub(crate) struct Plan {
     pub(crate) previous: u64,
     pub(crate) extras: BTreeMap<Vec<u8>, Value>,
     pub(crate) signed: bool,
+    pub(crate) existing_field_names: BTreeSet<Vec<u8>>,
+}
+
+impl Plan {
+    /// Picks the first unused top-level AcroForm field name `"{prefix}{n}"`
+    /// starting at `start`, incrementing `n` while it collides with an existing
+    /// `/AcroForm /Fields` `/T` entry.
+    pub(crate) fn unique_field_name(&self, prefix: &str, start: u32) -> Result<Vec<u8>> {
+        // At most `existing_field_names.len()` distinct candidates can collide.
+        for offset in 0..=self.existing_field_names.len() {
+            let Some(n) = u32::try_from(offset)
+                .ok()
+                .and_then(|delta| start.checked_add(delta))
+            else {
+                break;
+            };
+            let candidate = format!("{prefix}{n}").into_bytes();
+            if !self.existing_field_names.contains(&candidate) {
+                return Ok(candidate);
+            }
+        }
+        Err(PdfError::Unsupported("new signature field name collision"))
+    }
 }
 pub(crate) fn plan(doc: &mut PdfDocument<'_, '_>, pades: bool) -> Result<Plan> {
     let revision = doc.revisions.len() - 1;
@@ -154,13 +177,23 @@ pub(crate) fn plan(doc: &mut PdfDocument<'_, '_>, pades: bool) -> Result<Plan> {
     let next = u32::try_from(next).map_err(|_| PdfError::Limit("object identifiers"))?;
     next.checked_add(4)
         .ok_or(PdfError::Limit("object identifiers"))?;
-    let field_name = format!("ONCLSignature{}", next + 2).into_bytes();
+    let mut existing_field_names = BTreeSet::new();
     for field in get(form.dict()?, b"Fields")?.array()? {
         let field = doc.resolve(revision, field)?;
         if let Some(name) = field.dict()?.get(b"T".as_slice()) {
             let name = doc.resolve(revision, name)?;
-            if matches!(name,Value::Bytes(bytes,_) if bytes==field_name) {
-                return Err(PdfError::Unsupported("new signature field name collision"));
+            if let Value::Bytes(bytes, _) = name {
+                if let Some(utf16) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+                    let (pairs, rem) = utf16.as_chunks::<2>();
+                    if rem.is_empty() {
+                        let units: Vec<u16> =
+                            pairs.iter().map(|&pair| u16::from_be_bytes(pair)).collect();
+                        if let Ok(decoded) = String::from_utf16(&units) {
+                            existing_field_names.insert(decoded.into_bytes());
+                        }
+                    }
+                }
+                existing_field_names.insert(bytes);
             }
         }
     }
@@ -174,6 +207,7 @@ pub(crate) fn plan(doc: &mut PdfDocument<'_, '_>, pades: bool) -> Result<Plan> {
         previous,
         extras,
         signed,
+        existing_field_names,
     })
 }
 pub(crate) fn name(bytes: &[u8], out: &mut Vec<u8>) {
@@ -418,6 +452,7 @@ fn sign_impl(
     let size = xref_id
         .checked_add(1)
         .ok_or(PdfError::Limit("object identifiers"))?;
+    let field_name = plan.unique_field_name("Signature", signature_id)?;
     if let Value::Dict(d) = &mut plan.catalog {
         d.insert(b"AcroForm".to_vec(), Value::Ref(form_id, 0));
     }
@@ -449,10 +484,7 @@ fn sign_impl(
     );
     let field = Value::Dict(BTreeMap::from([
         (b"FT".to_vec(), Value::Name(b"Sig".to_vec())),
-        (
-            b"T".to_vec(),
-            Value::Bytes(format!("ONCLSignature{signature_id}").into_bytes(), 0..0),
-        ),
+        (b"T".to_vec(), Value::Bytes(field_name, 0..0)),
         (b"V".to_vec(), Value::Ref(signature_id, 0)),
     ]));
     offsets.insert(
@@ -642,5 +674,40 @@ mod tests {
             assert_eq!(u64::from_be_bytes(row[1..9].try_into().unwrap()), offset);
             assert_eq!(u16::from_be_bytes(row[9..11].try_into().unwrap()), 65534);
         }
+    }
+
+    #[test]
+    fn unique_field_name_skips_collisions_and_detects_exhaustion() {
+        let plan = Plan {
+            root: (1, 0),
+            catalog: Value::Dict(BTreeMap::new()),
+            form: Value::Dict(BTreeMap::new()),
+            next: 10,
+            previous: 0,
+            extras: BTreeMap::new(),
+            signed: false,
+            existing_field_names: BTreeSet::from([
+                b"Signature12".to_vec(),
+                b"Signature13".to_vec(),
+                b"Timestamp4294967295".to_vec(),
+            ]),
+        };
+
+        assert_eq!(
+            plan.unique_field_name("Signature", 11).unwrap(),
+            b"Signature11"
+        );
+        assert_eq!(
+            plan.unique_field_name("Signature", 12).unwrap(),
+            b"Signature14"
+        );
+        assert_eq!(
+            plan.unique_field_name("Timestamp", 12).unwrap(),
+            b"Timestamp12"
+        );
+        assert!(matches!(
+            plan.unique_field_name("Timestamp", u32::MAX),
+            Err(PdfError::Unsupported("new signature field name collision"))
+        ));
     }
 }

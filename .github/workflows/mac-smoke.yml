@@ -290,10 +290,10 @@ jobs:
           rc=$?
           case "$rc" in 35 | 51 | 58 | 60) rc=0 ;; *) rc=1 ;; esac
           ck tls-init-installs-no-trust $rc "without the CA the system refuses the certificate: $(cat "$OUT/curl-system-trust.txt")"
-          python3 - "$CA" "$VER" <<'PY' 2>&1 | tee -a "$LOG"
+          python3 - "$CA" <<'PY' 2>&1 | tee -a "$LOG"
           import base64, json, os, socket, ssl, struct, sys
 
-          ca, ver = sys.argv[1], sys.argv[2]
+          ca = sys.argv[1]
           failed = False
 
 
@@ -374,9 +374,11 @@ jobs:
               send_text(s, json.dumps({"module": acc, "method": "getBundles", "uuid": "smoke"}))
               bundles = json.loads(recv_text(s))
               report(
-                  bundles.get("io.github.arynyklas.openncalayer") == ver and bundles.get("uuid") == "smoke",
-                  "wss-bundle-version",
-                  f"io.github.arynyklas.openncalayer={bundles.get('io.github.arynyklas.openncalayer')} expected {ver}",
+                  bundles.get("org.apache.felix.framework") == "7.0.3"
+                  and bundles.get("uuid") == "smoke"
+                  and "io.github.arynyklas.openncalayer" not in bundles,
+                  "wss-bundles",
+                  f"framework={bundles.get('org.apache.felix.framework')} uuid={bundles.get('uuid')} has_openncalayer={'io.github.arynyklas.openncalayer' in bundles}",
               )
           except Exception as e:  # noqa: BLE001
               report(False, "wss-session", f"{type(e).__name__}: {e}")

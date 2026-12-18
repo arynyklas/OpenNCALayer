@@ -7,10 +7,10 @@
 //!
 //! - `getBundles`: `{symname: version}` of the original's OSGi framework
 //!   (`org.apache.felix.framework`), of its core bundles whose functions this daemon
-//!   implements ([`CORE_BUNDLES`]), of OpenNCALayer itself ([`SYMNAME`], the core's
-//!   version), and of the original bundles the enabled plugins port, each version as the
-//!   original's framework prints it, OSGi `major.minor.micro` ([`osgi_version`]): a `HashMap`
-//!   the `uuid` goes into too, so the keys are in its order ([`oncl_pdk::javamap`]);
+//!   implements ([`CORE_BUNDLES`]), and of the original bundles the enabled plugins port,
+//!   each version as the original's framework prints it, OSGi `major.minor.micro`
+//!   ([`osgi_version`]): a `HashMap` the `uuid` goes into too, so the keys are in its order
+//!   ([`oncl_pdk::javamap`]);
 //! - `getServices`: `{"services": [module names]}`: the daemon's built-in modules, those the
 //!   original has in the order it lists them on the core's system ([`original_services`]),
 //!   then those of its plugins now, sorted;
@@ -33,7 +33,7 @@ pub mod reply;
 #[cfg(target_arch = "wasm32")]
 mod guest;
 
-pub use reply::{CORE_BUNDLES, MODULE_NAME, SYMNAME, bundles, original_services, osgi_version};
+pub use reply::{CORE_BUNDLES, MODULE_NAME, bundles, original_services, osgi_version};
 
 use oncl_pdk::abi::{CoreBundles, CoreModules, Os, Window};
 use oncl_pdk::orgjson::{self, JObject, JValue};
@@ -124,7 +124,6 @@ fn get_bundles(bundles: CoreBundles) -> JObject {
     for (symname, version) in CORE_BUNDLES {
         reply.put(symname, version);
     }
-    reply.put(SYMNAME, bundles.core_version);
     for (symname, version) in bundles.plugins {
         if reply.get(&symname).is_none() {
             reply.put(symname, osgi_version(&version));

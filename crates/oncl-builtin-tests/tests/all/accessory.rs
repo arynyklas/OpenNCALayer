@@ -1,9 +1,7 @@
 //! `kz.gov.pki.ncalayerservices.accessory`: bundles, services, bundle installation requests,
 //! the windows and failures.
 
-use oncl_builtin_tests::accessory::{
-    Accessory, Bundles, MODULE_NAME, SYMNAME, UiCallback, UiRequest,
-};
+use oncl_builtin_tests::accessory::{Accessory, Bundles, MODULE_NAME, UiCallback, UiRequest};
 use oncl_protocol::{AddInfo, Module};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -91,7 +89,7 @@ fn get_bundles() {
     let (m, _) = module();
     let reply = call(&m, json!({"method": "getBundles", "uuid": "u1"}), None);
     let obj = reply.as_object().unwrap();
-    assert_eq!(obj.len(), 10);
+    assert_eq!(obj.len(), 9);
     assert_eq!(obj["org.apache.felix.framework"], "7.0.3");
     assert_eq!(obj["kz.gov.pki.api.layer.NCALayerServices"], "0.8.5");
     assert_eq!(obj["kz.gov.pki.kalkan.knca_provider_jce_kalkan"], "0.7.8");
@@ -100,13 +98,17 @@ fn get_bundles() {
     assert_eq!(obj["kz.gov.pki.osgi.layer.common"], "0.3.4");
     assert_eq!(obj["kz.gov.pki.osgi.layer.websocket"], "0.4.3");
     assert_eq!(obj["kz.gov.pki.provider.knca_provider_util"], "0.9.6");
-    assert_eq!(obj[SYMNAME], env!("CARGO_PKG_VERSION"));
+    assert!(!obj.contains_key("io.github.arynyklas.openncalayer"));
+    assert!(
+        !obj.keys()
+            .any(|k| k.to_ascii_lowercase().contains("openncalayer"))
+    );
     assert_eq!(obj["uuid"], "u1");
 }
 
 /// The keys of `getBundles` in the order of the original's `HashMap`, which the `uuid` goes
-/// into too; within a bucket, in the order they went in: the original's bundles, OpenNCALayer,
-/// the plugins' bundles, the `uuid`.
+/// into too; within a bucket, in the order they went in: the original's bundles, the plugins'
+/// bundles, the `uuid`.
 #[test]
 fn get_bundles_in_hashmap_order() {
     let plugins = Arc::new(FakeBundles::default());
@@ -124,9 +126,7 @@ fn get_bundles_in_hashmap_order() {
             r#""kz.example.echo":"1.0.0","#,
             r#""kz.gov.pki.knca.applet.knca_applet":"0.5.1","#,
             r#""kz.gov.pki.kalkan.xmldsig":"0.5.2","#,
-            r#""io.github.arynyklas.openncalayer":""#,
-            env!("CARGO_PKG_VERSION"),
-            r#"","kz.gov.pki.provider.knca_provider_util":"0.9.6","#,
+            r#""kz.gov.pki.provider.knca_provider_util":"0.9.6","#,
             r#""kz.gov.pki.kalkan.knca_provider_jce_kalkan":"0.7.8","#,
             r#""kz.gov.pki.osgi.layer.websocket":"0.4.3","#,
             r#""uuid":"u-1","#,
@@ -313,9 +313,10 @@ fn get_bundles_includes_plugin_replaces() {
     ];
     let reply = call(&m, json!({"method": "getBundles"}), None);
     let obj = reply.as_object().unwrap();
-    assert_eq!(obj.len(), 10);
+    assert_eq!(obj.len(), 9);
     assert_eq!(obj["kz.example.echo"], "1.0.0");
     assert_eq!(obj["kz.gov.pki.kalkan.xmldsig"], "0.5.2");
+    assert!(!obj.contains_key("io.github.arynyklas.openncalayer"));
     plugins.bundles.lock().unwrap().clear();
     let reply = call(&m, json!({"method": "getBundles"}), None);
     assert!(reply.get("kz.example.echo").is_none());
@@ -339,7 +340,7 @@ fn get_bundles_prints_plugin_versions_as_osgi() {
     .to_vec();
     let reply = call(&m, json!({"method": "getBundles"}), None);
     let obj = reply.as_object().unwrap();
-    assert_eq!(obj.len(), 14);
+    assert_eq!(obj.len(), 13);
     assert_eq!(obj["kz.example.short"], "1.2.0");
     assert_eq!(obj["kz.example.full"], "1.2.0");
     assert_eq!(obj["kz.example.pre"], "1.0.0-beta.2");
@@ -347,7 +348,7 @@ fn get_bundles_prints_plugin_versions_as_osgi() {
     assert_eq!(obj["kz.example.qualified"], "1.2.3.rc1");
     // The core's own bundles are as they were.
     assert_eq!(obj["org.apache.felix.framework"], "7.0.3");
-    assert_eq!(obj[SYMNAME], env!("CARGO_PKG_VERSION"));
+    assert!(!obj.contains_key("io.github.arynyklas.openncalayer"));
 }
 
 #[test]

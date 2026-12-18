@@ -536,6 +536,7 @@ impl UreqTransport {
             .timeout_connect(Some(connect_timeout))
             .http_status_as_error(false)
             .max_redirects(0)
+            .user_agent(ureq::config::AutoHeaderValue::None)
             .proxy(proxy);
         if let Some(roots) = &self.roots {
             config = config.tls_config(
@@ -839,6 +840,7 @@ impl UreqTransport {
             .timeout_connect(Some(request.opts.connect_timeout))
             .http_status_as_error(false)
             .max_redirects(0)
+            .user_agent(ureq::config::AutoHeaderValue::None)
             .proxy(None);
         if let Some(roots) = &self.roots {
             config = config.tls_config(
@@ -1700,6 +1702,74 @@ mod tests {
         assert!(
             matches!(e.kind, HttpErrorKind::Connect | HttpErrorKind::Timeout),
             "{e}"
+        );
+    }
+
+    #[test]
+    fn ureq_transport_omits_default_user_agent_and_honours_explicit_header() {
+        fn capture_head() -> (
+            String,
+            std::net::SocketAddr,
+            std::sync::mpsc::Receiver<String>,
+        ) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let url = format!("http://{addr}/x");
+            let (tx, rx) = std::sync::mpsc::channel();
+            thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut head = Vec::new();
+                let mut byte = [0];
+                while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                    head.push(byte[0]);
+                }
+                let _ = tx.send(String::from_utf8_lossy(&head).into_owned());
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                );
+            });
+            (url, addr, rx)
+        }
+
+        // Default direct request sends no User-Agent header (no `ureq/...` or `OpenNCALayer`).
+        let (url, _, rx) = capture_head();
+        let reply = direct().get(&url).unwrap();
+        assert_eq!(reply.status, 200);
+        let head = rx.recv().unwrap();
+        let lower = head.to_ascii_lowercase();
+        assert!(
+            !lower.contains("user-agent:")
+                && !lower.contains("ureq")
+                && !lower.contains("openncalayer"),
+            "unexpected default request headers:\n{head}"
+        );
+
+        // Default pinned request also omits User-Agent.
+        let (url, addr, rx) = capture_head();
+        let pinned_req = HttpRequest::get(&url, GetOptions::default());
+        let reply = direct().send_pinned(&pinned_req, &[addr]).unwrap();
+        assert_eq!(reply.status, 200);
+        let head = rx.recv().unwrap();
+        let lower = head.to_ascii_lowercase();
+        assert!(
+            !lower.contains("user-agent:")
+                && !lower.contains("ureq")
+                && !lower.contains("openncalayer"),
+            "unexpected pinned request headers:\n{head}"
+        );
+
+        // Caller-supplied User-Agent header is preserved.
+        let (url, _, rx) = capture_head();
+        let custom_headers = [("User-Agent", "custom-pki-client/1.0")];
+        let mut custom_req = HttpRequest::get(&url, GetOptions::default());
+        custom_req.headers = &custom_headers;
+        let reply = direct().send(&custom_req).unwrap();
+        assert_eq!(reply.status, 200);
+        let head = rx.recv().unwrap();
+        assert!(
+            head.lines()
+                .any(|line| line.eq_ignore_ascii_case("user-agent: custom-pki-client/1.0")),
+            "expected explicit User-Agent header to be sent:\n{head}"
         );
     }
 }

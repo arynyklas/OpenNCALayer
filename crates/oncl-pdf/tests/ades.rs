@@ -3962,3 +3962,284 @@ fn offline_pades_b_and_t_signing_with_offline_report() {
         .is_err()
     );
 }
+
+#[test]
+fn signed_pdfs_and_pades_timestamps_use_neutral_field_names() {
+    fn sig_field_names(pdf: &[u8]) -> Vec<String> {
+        let doc = lopdf::Document::load_mem(pdf).unwrap();
+        doc.objects
+            .values()
+            .filter_map(|obj| obj.as_dict().ok())
+            .filter(|dict| {
+                dict.get(b"FT")
+                    .and_then(|ft| ft.as_name())
+                    .is_ok_and(|name| name == b"Sig")
+            })
+            .filter_map(|dict| dict.get(b"T").ok())
+            .filter_map(|t| t.as_str().ok())
+            .map(|bytes| String::from_utf8(bytes.to_vec()).unwrap())
+            .collect()
+    }
+
+    let f = Fixture::new();
+    let unsigned = include_bytes!("fixtures/external-multipage.pdf");
+
+    // 1. Generic PKCS#7 PDF signature uses neutral `Signature<id>` field name.
+    let temp = tempfile::tempdir().unwrap();
+    let store = TemporaryStore::new(temp.path()).unwrap();
+    let mut s = scope();
+    let mut out = store.stage(&mut s).unwrap();
+    let mut signer = f.doc.clone();
+    let services = oncl_pki::cms::stream::CmsSignServices::new(None, Some(&store));
+    oncl_pdf::sign_source(
+        Source::sequential(
+            &mut Cursor::new(unsigned.as_slice()),
+            Some(unsigned.len() as u64),
+        ),
+        &PdfSignProfile::default(),
+        &mut signer,
+        &services,
+        &mut out,
+        &s,
+    )
+    .unwrap();
+    let mut plain_signed = Vec::new();
+    out.copy_to(&mut plain_signed).unwrap();
+    let plain_names = sig_field_names(&plain_signed);
+    assert!(
+        plain_names.iter().any(|name| name.starts_with("Signature")),
+        "expected neutral Signature field name, got {plain_names:?}"
+    );
+    for name in &plain_names {
+        let lower = name.to_ascii_lowercase();
+        assert!(
+            !lower.contains("oncl") && !lower.contains("openncalayer"),
+            "unexpected product fingerprint in PDF field name: {name}"
+        );
+    }
+
+    // 2. Direct PAdES-B/T/LT/LTA and B->T extension use neutral `Signature<id>` / `Timestamp<id>`.
+    let (pades_b, _) = f.run(None, AdesLevel::B);
+    let (extended_t, _) = f.run(Some(&pades_b), AdesLevel::T);
+    let cases = [
+        ("PAdES-T", f.run(None, AdesLevel::T).0, false),
+        ("PAdES-B->T", extended_t, true),
+        ("PAdES-LT", f.run(None, AdesLevel::Lt).0, false),
+        ("PAdES-LTA", f.run(None, AdesLevel::Lta).0, true),
+    ];
+    for (label, signed_pdf, expects_doc_timestamp) in cases {
+        let names = sig_field_names(&signed_pdf);
+        assert!(
+            names.iter().any(|name| name.starts_with("Signature")),
+            "{label}: expected neutral Signature field name, got {names:?}"
+        );
+        if expects_doc_timestamp {
+            assert!(
+                names.iter().any(|name| name.starts_with("Timestamp")),
+                "{label}: expected neutral Timestamp field name, got {names:?}"
+            );
+        }
+        for name in &names {
+            let lower = name.to_ascii_lowercase();
+            assert!(
+                !lower.contains("oncl") && !lower.contains("openncalayer"),
+                "{label}: unexpected product fingerprint in PDF field name: {name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn existing_signature_and_timestamp_field_names_do_not_collide_or_block_dss() {
+    use lopdf::{Dictionary, Object, StringFormat};
+    use std::collections::BTreeSet;
+
+    fn top_level_field_names(pdf: &[u8]) -> Vec<String> {
+        let doc = lopdf::Document::load_mem(pdf).unwrap();
+        let root_id = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let root = doc.get_object(root_id).unwrap().as_dict().unwrap();
+        let form = doc.dereference(root.get(b"AcroForm").unwrap()).unwrap().1;
+        let fields = doc
+            .dereference(form.as_dict().unwrap().get(b"Fields").unwrap())
+            .unwrap()
+            .1
+            .as_array()
+            .unwrap();
+        fields
+            .iter()
+            .map(|entry| {
+                let dict = doc.dereference(entry).unwrap().1.as_dict().unwrap();
+                String::from_utf8(dict.get(b"T").unwrap().as_str().unwrap().to_vec()).unwrap()
+            })
+            .collect()
+    }
+
+    fn signed_field_pairs(pdf: &[u8]) -> Vec<(String, u32, Vec<u8>)> {
+        let doc = lopdf::Document::load_mem(pdf).unwrap();
+        let root_id = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let root = doc.get_object(root_id).unwrap().as_dict().unwrap();
+        let form = doc.dereference(root.get(b"AcroForm").unwrap()).unwrap().1;
+        let fields = doc
+            .dereference(form.as_dict().unwrap().get(b"Fields").unwrap())
+            .unwrap()
+            .1
+            .as_array()
+            .unwrap();
+        let mut out = Vec::new();
+        for entry in fields {
+            let dict = doc.dereference(entry).unwrap().1.as_dict().unwrap();
+            let Ok(v_ref) = dict.get(b"V").and_then(Object::as_reference) else {
+                continue;
+            };
+            let sig_dict = doc.get_object(v_ref).unwrap().as_dict().unwrap();
+            let sig_type = sig_dict.get(b"Type").unwrap().as_name().unwrap().to_vec();
+            let name =
+                String::from_utf8(dict.get(b"T").unwrap().as_str().unwrap().to_vec()).unwrap();
+            out.push((name, v_ref.0, sig_type));
+        }
+        out
+    }
+
+    fn assert_unique_and_non_colliding(
+        label: &str,
+        pdf: &[u8],
+        seeded: &BTreeSet<String>,
+        expected_sigs: usize,
+        expected_timestamps: usize,
+    ) {
+        let all = top_level_field_names(pdf);
+        let unique: BTreeSet<&String> = all.iter().collect();
+        assert_eq!(
+            all.len(),
+            unique.len(),
+            "{label}: duplicate /AcroForm /Fields /T names found: {all:?}"
+        );
+        for name in seeded {
+            assert!(
+                unique.contains(name),
+                "{label}: seeded field {name} missing from {all:?}"
+            );
+        }
+        let pairs = signed_field_pairs(pdf);
+        let mut sig_count = 0usize;
+        let mut ts_count = 0usize;
+        for (name, sig_obj_id, sig_type) in &pairs {
+            assert!(
+                !seeded.contains(name),
+                "{label}: new field {name} collided with a pre-existing seeded field"
+            );
+            if sig_type == b"DocTimeStamp" {
+                ts_count += 1;
+                let default_name = format!("Timestamp{sig_obj_id}");
+                assert!(
+                    seeded.contains(&default_name),
+                    "{label}: test setup did not pre-seed colliding {default_name}"
+                );
+                assert!(name.starts_with("Timestamp"), "{label}: {name}");
+                assert_ne!(name, &default_name, "{label}: did not avoid {default_name}");
+            } else {
+                sig_count += 1;
+                let default_name = format!("Signature{sig_obj_id}");
+                assert!(
+                    seeded.contains(&default_name),
+                    "{label}: test setup did not pre-seed colliding {default_name}"
+                );
+                assert!(name.starts_with("Signature"), "{label}: {name}");
+                assert_ne!(name, &default_name, "{label}: did not avoid {default_name}");
+            }
+        }
+        assert_eq!(sig_count, expected_sigs, "{label}: {pairs:?}");
+        assert_eq!(ts_count, expected_timestamps, "{label}: {pairs:?}");
+    }
+
+    // Build an unsigned PDF whose /AcroForm /Fields already contain `Signature{n}`
+    // (unsigned /FT /Sig placeholders) and `Timestamp{n}` (/FT /Tx fields) covering
+    // every object ID that signing, DSS extension, and LTA timestamping will allocate.
+    let base_pdf = include_bytes!("fixtures/external-multipage.pdf");
+    let doc = lopdf::Document::load_mem(base_pdf).unwrap();
+    let root_id = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    let mut catalog = doc.get_object(root_id).unwrap().as_dict().unwrap().clone();
+    let span = 24u32;
+    let first_field_id = doc.max_id + 1;
+    let form_id = first_field_id + span * 2;
+    let next_after_seed = form_id + 1;
+
+    let mut objects: Vec<(lopdf::ObjectId, Object)> = Vec::new();
+    let mut field_refs: Vec<Object> = Vec::new();
+    let mut seeded = BTreeSet::new();
+    let mut cur_id = first_field_id;
+    for n in next_after_seed..next_after_seed + span {
+        let sig_name = format!("Signature{n}");
+        let mut sig_placeholder = Dictionary::new();
+        sig_placeholder.set("FT", Object::Name(b"Sig".to_vec()));
+        sig_placeholder.set(
+            "T",
+            Object::String(sig_name.as_bytes().to_vec(), StringFormat::Literal),
+        );
+        objects.push(((cur_id, 0), Object::Dictionary(sig_placeholder)));
+        field_refs.push(Object::Reference((cur_id, 0)));
+        seeded.insert(sig_name);
+        cur_id += 1;
+
+        let ts_name = format!("Timestamp{n}");
+        let mut text_field = Dictionary::new();
+        text_field.set("FT", Object::Name(b"Tx".to_vec()));
+        text_field.set(
+            "T",
+            Object::String(ts_name.as_bytes().to_vec(), StringFormat::Literal),
+        );
+        objects.push(((cur_id, 0), Object::Dictionary(text_field)));
+        field_refs.push(Object::Reference((cur_id, 0)));
+        seeded.insert(ts_name);
+        cur_id += 1;
+    }
+    assert_eq!(cur_id, form_id);
+    let mut form_dict = Dictionary::new();
+    form_dict.set("Fields", Object::Array(field_refs));
+    objects.push(((form_id, 0), Object::Dictionary(form_dict)));
+    catalog.set("AcroForm", Object::Reference((form_id, 0)));
+    objects.push((root_id, Object::Dictionary(catalog)));
+    let seeded_pdf = append_objects(base_pdf, objects);
+
+    let f = Fixture::new();
+
+    // 1. Plain PKCS#7 signing avoids colliding `Signature{N}`.
+    let temp = tempfile::tempdir().unwrap();
+    let store = TemporaryStore::new(temp.path()).unwrap();
+    let mut s = scope();
+    let mut out = store.stage(&mut s).unwrap();
+    let mut signer = f.doc.clone();
+    let services = oncl_pki::cms::stream::CmsSignServices::new(None, Some(&store));
+    oncl_pdf::sign_source(
+        Source::sequential(
+            &mut Cursor::new(seeded_pdf.as_slice()),
+            Some(seeded_pdf.len() as u64),
+        ),
+        &PdfSignProfile::default(),
+        &mut signer,
+        &services,
+        &mut out,
+        &s,
+    )
+    .expect("plain sign should avoid colliding Signature{N}");
+    let mut plain_signed = Vec::new();
+    out.copy_to(&mut plain_signed).unwrap();
+    assert_unique_and_non_colliding("plain sign", &plain_signed, &seeded, 1, 0);
+
+    // 2. Stepwise PAdES B -> T (timestamp) -> LT (DSS) -> LTA (second timestamp).
+    let (pades_b, _) = f.run_from(None, AdesLevel::B, &seeded_pdf);
+    assert_unique_and_non_colliding("PAdES-B", &pades_b, &seeded, 1, 0);
+
+    let (pades_t, _) = f.run_from(Some(&pades_b), AdesLevel::T, &seeded_pdf);
+    assert_unique_and_non_colliding("PAdES-B->T", &pades_t, &seeded, 1, 1);
+
+    let (pades_lt, _) = f.run_from(Some(&pades_t), AdesLevel::Lt, &seeded_pdf);
+    assert_unique_and_non_colliding("PAdES-T->LT (DSS)", &pades_lt, &seeded, 1, 1);
+
+    let (pades_lta, _) = f.run_from(Some(&pades_lt), AdesLevel::Lta, &seeded_pdf);
+    assert_unique_and_non_colliding("PAdES-LT->LTA", &pades_lta, &seeded, 1, 2);
+
+    // 3. Direct PAdES-LTA signing (signature + DSS + DocTimeStamp in one call).
+    let (direct_lta, _) = f.run_from(None, AdesLevel::Lta, &seeded_pdf);
+    assert_unique_and_non_colliding("direct PAdES-LTA", &direct_lta, &seeded, 1, 1);
+}

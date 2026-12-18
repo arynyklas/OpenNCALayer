@@ -248,12 +248,9 @@ fn soap_version_role_and_required_header_are_signed_and_enforced_with_exact_refu
     // Observed in the produced SOAP: only the requested header is referenced;
     // the role becomes `actor` (SOAP 1.1) or `role` (SOAP 1.2), never both.
     let view = inspect(&python, &w, &plain);
-    assert_eq!(view["references"], serde_json::json!(["#oncl-body"]));
+    assert_eq!(view["references"], serde_json::json!(["#Body"]));
     let view = inspect(&python, &w, &hdr);
-    assert_eq!(
-        view["references"],
-        serde_json::json!(["#oncl-body", "#hdr-1"])
-    );
+    assert_eq!(view["references"], serde_json::json!(["#Body", "#hdr-1"]));
     let view = inspect(&python, &w, &r11);
     assert_eq!(view["security_actor"], "urn:role");
     assert!(view["security_role"].is_null());

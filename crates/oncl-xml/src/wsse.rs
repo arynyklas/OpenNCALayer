@@ -115,9 +115,9 @@ impl Default for SourceWsseSignProfile {
         Self {
             verification: WsseVerifyProfile::default(),
             mode: XmlSignMode::Create,
-            body_id: "oncl-body".into(),
+            body_id: "Body".into(),
             token_reference: TokenReference::NcanodeX509KeyIdentifier,
-            token_id: "oncl-token".into(),
+            token_id: "SecurityToken".into(),
             timestamp: None,
         }
     }
@@ -499,7 +499,7 @@ fn layout(
     let mut body = None;
     let mut soap = None;
     let mut body_id = None;
-    let mut body_prefix = String::from("onclwsu");
+    let mut body_prefix = String::from("wsu");
     let mut body_metadata = Vec::with_capacity(2);
     let mut securities: Vec<Security> = Vec::with_capacity(p.max_signers);
     let mut headers = Vec::with_capacity(256);
@@ -592,7 +592,7 @@ fn layout(
                                 let mut suffix = 0;
                                 while event.namespaces().any(|(prefix, _)| prefix == body_prefix) {
                                     suffix += 1;
-                                    body_prefix = format!("onclwsu{suffix}");
+                                    body_prefix = format!("wsu{suffix}");
                                 }
                             }
                         }
