@@ -313,10 +313,8 @@ async fn daemon_serves_every_builtin() {
     )
     .await;
     let bundles = json(&next_text(&mut c).await);
-    assert_eq!(
-        bundles["io.github.arynyklas.openncalayer"],
-        env!("CARGO_PKG_VERSION")
-    );
+    assert_eq!(bundles["org.apache.felix.framework"], "7.0.3");
+    assert!(bundles.get("io.github.arynyklas.openncalayer").is_none());
     assert_eq!(bundles["uuid"], "b");
     // A request without `module` goes to the Applet, the default module.
     send(&mut c, r#"{"method":"getTryCount","uuid":"t"}"#).await;

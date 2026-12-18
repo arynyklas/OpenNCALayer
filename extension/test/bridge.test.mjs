@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  HANDSHAKE,
   contentWindow,
   loadScript,
   pageEnd,
@@ -85,7 +86,8 @@ for (const mode of MODES) {
       env.page.send({ t: 'open', sid: 3 });
       env.page.send({ t: 'msg', sid: 1, data: 5 });
       env.page.send({ t: 'nope', sid: 1 });
-      env.document.dispatchEvent(new CustomEvent('__oncl_to_ext', { detail: '{not json' }));
+      if (!mode.direct) env.page.sendRaw('{not json');
+      env.document.dispatchEvent(new CustomEvent('__oncl_to_ext', { detail: JSON.stringify({ t: 'open', sid: 9, url: URL_13579 }) }));
       assert.equal(port.posted.length, 2);
     });
 
@@ -368,4 +370,164 @@ test('shim in the content script: a throw in the shim does not stop the bridge',
     { t: 'close', sid: 2 },
     { t: 'probe', ok: false },
   ]);
+});
+
+test('page world: shim and bridge pair in either order and ignore __oncl_* and handshake after pairing', async () => {
+  const seenChannels = new Set();
+  for (const bridgeFirst of [false, true]) {
+    const document = new EventTarget();
+    const active = new Map();
+    const origAdd = document.addEventListener.bind(document);
+    const origRemove = document.removeEventListener.bind(document);
+    document.addEventListener = (type, listener, options) => {
+      if (!active.has(type)) active.set(type, new Set());
+      active.get(type).add(listener);
+      return origAdd(type, listener, options);
+    };
+    document.removeEventListener = (type, listener, options) => {
+      active.get(type)?.delete(listener);
+      if (active.get(type)?.size === 0) active.delete(type);
+      return origRemove(type, listener, options);
+    };
+
+    const pageSide = pageWindow({ document, xray: false });
+    const env = contentWindow({ document });
+    if (bridgeFirst) {
+      installBridge(env.window, env.runtime, {});
+      installShim(pageSide.window, undefined);
+    } else {
+      installShim(pageSide.window, undefined);
+      installBridge(env.window, env.runtime, {});
+    }
+
+    // Only the two random 128-bit hex channels remain registered; handshake and __oncl_* are absent.
+    assert.equal(active.has(HANDSHAKE), false, `bridgeFirst=${bridgeFirst}: handshake listener must be removed`);
+    assert.equal(active.has('__oncl_to_ext'), false);
+    assert.equal(active.has('__oncl_to_page'), false);
+    const channelNames = [...active.keys()];
+    assert.equal(channelNames.length, 2, `expected 2 private channels, got ${channelNames}`);
+    for (const name of channelNames) {
+      assert.match(name, /^[0-9a-f]{32}$/);
+      assert.equal(name.includes('oncl'), false);
+      assert.equal(seenChannels.has(name), false, 'channel names must be freshly random per document');
+      seenChannels.add(name);
+    }
+
+    // After document_start pairing, legacy events and handshake replays produce zero response
+    // and open zero sockets/ports.
+    const attackerExt = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const attackerPage = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const replies = [];
+    for (const name of ['__oncl_to_page', attackerPage, '__oncl_to_ext', attackerExt]) {
+      origAdd(name, (e) => replies.push([name, e.detail]));
+    }
+    document.dispatchEvent(new CustomEvent('__oncl_to_ext', { detail: JSON.stringify({ t: 'ready' }) }));
+    document.dispatchEvent(
+      new CustomEvent('__oncl_to_ext', { detail: JSON.stringify({ t: 'open', sid: 99, url: URL_13579 }) }),
+    );
+    document.dispatchEvent(
+      new CustomEvent(HANDSHAKE, { detail: JSON.stringify({ r: 's', e: attackerExt, p: attackerPage }) }),
+    );
+    document.dispatchEvent(
+      new CustomEvent(HANDSHAKE, { detail: JSON.stringify({ r: 'b', e: attackerExt, p: attackerPage }) }),
+    );
+    document.dispatchEvent(
+      new CustomEvent(attackerExt, { detail: JSON.stringify({ t: 'open', sid: 100, url: URL_13579 }) }),
+    );
+    assert.equal(env.ports.length, 0, `bridgeFirst=${bridgeFirst}: forged events must not open a port`);
+    assert.deepEqual(
+      replies.filter(([name]) => name === '__oncl_to_page' || name === attackerPage),
+      [],
+      `bridgeFirst=${bridgeFirst}: bridge must not reply to forged events`,
+    );
+
+    // Real WebSocket and fetch probe still work over the private negotiated channel.
+    const ws = new pageSide.window.WebSocket(URL_13579);
+    assert.equal(env.ports.length, 1);
+    assert.deepEqual(env.ports[0].posted, [{ t: 'open', sid: 1, url: URL_13579 }]);
+    env.ports[0].deliver({ t: 'open', sid: 1 });
+    assert.equal(ws.readyState, 1);
+    ws.send('ping');
+    assert.deepEqual(env.ports[0].posted.at(-1), { t: 'msg', sid: 1, data: 'ping' });
+
+    const probe = pageSide.window.fetch('https://127.0.0.1:13579/');
+    assert.deepEqual(env.ports[0].posted.at(-1), { t: 'probe' });
+    env.ports[0].deliver({ t: 'probe', ok: true });
+    assert.equal((await probe).status, 200);
+  }
+});
+
+test('page world: bridge disarms handshake on DOMContentLoaded or when document is already past loading', () => {
+  const attackerExt = 'cccccccccccccccccccccccccccccccc';
+  const attackerPage = 'dddddddddddddddddddddddddddddddd';
+
+  for (const readyState of ['loading', 'interactive', 'complete']) {
+    const document = new EventTarget();
+    document.readyState = readyState;
+    const active = new Map();
+    const origAdd = document.addEventListener.bind(document);
+    const origRemove = document.removeEventListener.bind(document);
+    document.addEventListener = (type, listener, options) => {
+      if (!active.has(type)) active.set(type, new Set());
+      active.get(type).add(listener);
+      return origAdd(type, listener, options);
+    };
+    document.removeEventListener = (type, listener, options) => {
+      active.get(type)?.delete(listener);
+      if (active.get(type)?.size === 0) active.delete(type);
+      return origRemove(type, listener, options);
+    };
+
+    const env = contentWindow({ document });
+    installBridge(env.window, env.runtime, {});
+
+    if (readyState === 'loading') {
+      assert.equal(active.has(HANDSHAKE), true, 'while loading without shim, bridge waits for shim');
+      assert.equal(active.has('DOMContentLoaded'), true, 'bridge arms DOMContentLoaded disarm');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+    }
+
+    assert.equal(active.has(HANDSHAKE), false, `readyState=${readyState}: handshake listener must be disarmed`);
+    assert.equal(
+      active.has('DOMContentLoaded'),
+      false,
+      `readyState=${readyState}: DOMContentLoaded listener must be removed`,
+    );
+
+    const replies = [];
+    origAdd(attackerPage, (e) => replies.push(e.detail));
+    document.dispatchEvent(
+      new CustomEvent(HANDSHAKE, { detail: JSON.stringify({ r: 's', e: attackerExt, p: attackerPage }) }),
+    );
+    document.dispatchEvent(
+      new CustomEvent(attackerExt, { detail: JSON.stringify({ t: 'open', sid: 1, url: URL_13579 }) }),
+    );
+    assert.deepEqual(replies, [], `readyState=${readyState}: forged handshake must get zero ack/replies`);
+    assert.equal(env.ports.length, 0, `readyState=${readyState}: forged handshake must not open a port`);
+  }
+
+  // When pairing succeeds before DOMContentLoaded, the DOMContentLoaded listener is removed immediately.
+  const document = new EventTarget();
+  document.readyState = 'loading';
+  const active = new Map();
+  const origAdd = document.addEventListener.bind(document);
+  const origRemove = document.removeEventListener.bind(document);
+  document.addEventListener = (type, listener, options) => {
+    if (!active.has(type)) active.set(type, new Set());
+    active.get(type).add(listener);
+    return origAdd(type, listener, options);
+  };
+  document.removeEventListener = (type, listener, options) => {
+    active.get(type)?.delete(listener);
+    if (active.get(type)?.size === 0) active.delete(type);
+    return origRemove(type, listener, options);
+  };
+  const pageSide = pageWindow({ document, xray: false });
+  const env = contentWindow({ document });
+  installBridge(env.window, env.runtime, {});
+  installShim(pageSide.window, undefined);
+  assert.equal(active.has(HANDSHAKE), false);
+  assert.equal(active.has('DOMContentLoaded'), false);
+  new pageSide.window.WebSocket(URL_13579);
+  assert.equal(env.ports.length, 1);
 });

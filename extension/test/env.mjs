@@ -8,8 +8,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 export const HOST_NAME = 'io.github.arynyklas.openncalayer';
-const TO_EXT = '__oncl_to_ext';
-const TO_PAGE = '__oncl_to_page';
+export const HANDSHAKE = 'c4f8a2e1d9b37065';
 const LINK = '__oncl_link';
 
 /** Runs `extension/src/<name>` as a classic script and returns its `module.exports`. */
@@ -84,20 +83,74 @@ function linkEnd(deliver) {
   return end;
 }
 
+function randomChannel() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('hex');
+}
+
 /** One end of the `CustomEvent` channel between the page and the bridge on `document`. */
-function eventEnd(document, inbound, outbound) {
+function eventEnd(document, role) {
+  const peerRole = role === 'b' ? 's' : 'b';
+  // Cache DOM/JSON primitives at setup time so `bridgeEnd` behaves like an ISOLATED world
+  // even when a test monkey-patches page globals after installation.
+  const NativeCustomEvent = CustomEvent;
+  const dispatchEvent = EventTarget.prototype.dispatchEvent.bind(document);
+  const stringify = JSON.stringify;
+  const parseJson = JSON.parse;
+  let inbound = null;
+  let outbound = null;
+  let paired = false;
   const end = linkEnd((frame) => {
-    document.dispatchEvent(new CustomEvent(outbound, { detail: JSON.stringify(frame) }));
+    if (outbound !== null) dispatchEvent(new NativeCustomEvent(outbound, { detail: stringify(frame) }));
   });
-  document.addEventListener(inbound, (event) => end.receive(JSON.parse(event.detail)));
+  end.sendRaw = (detail) => {
+    if (outbound !== null) dispatchEvent(new NativeCustomEvent(outbound, { detail }));
+  };
+
+  const onMessage = (event) => {
+    const frame = parseJson(event.detail);
+    if (frame && frame.t === 'ack') {
+      paired = true;
+      return;
+    }
+    end.receive(frame);
+  };
+
+  const onHandshake = (event) => {
+    if (paired || typeof event.detail !== 'string') return;
+    const msg = parseJson(event.detail);
+    if (!msg || msg.r !== peerRole) return;
+    paired = true;
+    document.removeEventListener(HANDSHAKE, onHandshake);
+    inbound = role === 'b' ? msg.e : msg.p;
+    outbound = role === 'b' ? msg.p : msg.e;
+    document.addEventListener(inbound, onMessage);
+    dispatchEvent(new NativeCustomEvent(outbound, { detail: '{"t":"ack"}' }));
+  };
+
+  // Offer a pair if the peer is already listening; otherwise wait for the peer's offer.
+  const e = randomChannel();
+  let p = randomChannel();
+  while (p === e) p = randomChannel();
+  inbound = role === 'b' ? e : p;
+  outbound = role === 'b' ? p : e;
+  document.addEventListener(inbound, onMessage);
+  dispatchEvent(new NativeCustomEvent(HANDSHAKE, { detail: stringify({ r: role, e, p }) }));
+  if (!paired) {
+    document.removeEventListener(inbound, onMessage);
+    inbound = null;
+    outbound = null;
+    document.addEventListener(HANDSHAKE, onHandshake);
+  }
   return end;
 }
 
 /** The bridge as the shim sees it: frames from the page and a way to answer. */
-export const bridgeEnd = (document) => eventEnd(document, TO_EXT, TO_PAGE);
+export const bridgeEnd = (document) => eventEnd(document, 'b');
 
 /** The page (shim) as the bridge sees it. */
-export const pageEnd = (document) => eventEnd(document, TO_PAGE, TO_EXT);
+export const pageEnd = (document) => eventEnd(document, 's');
 
 /** Where shim and bridge meet in a content-script global, as both scripts set it up. */
 function linkChannel(sandbox) {
@@ -165,8 +218,8 @@ export function pageWindow({ href = 'https://site.example/app/', document = new 
   let checkCallback = () => {};
   let checkDict = () => {};
 
-  class NativeWebSocket extends EventTarget {
-    constructor(url, protocols) {
+  const NativeWebSocket = class WebSocket extends EventTarget {
+    constructor(url, protocols = undefined) {
       super();
       if (arguments.length === 0) throw new TypeError('1 argument required');
       const list = protocols === undefined ? [] : typeof protocols === 'string' ? [protocols] : [...protocols];
@@ -213,14 +266,15 @@ export function pageWindow({ href = 'https://site.example/app/', document = new 
       this.readyState = 3;
       this.dispatchEvent(new CloseEvent('close', { code, reason, wasClean }));
     }
-  }
+  };
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach((name, value) => {
     Object.defineProperty(NativeWebSocket, name, { value, enumerable: true });
     Object.defineProperty(NativeWebSocket.prototype, name, { value, enumerable: true });
   });
 
-  function fetch(...args) {
-    fetchCalls.push(args);
+  function fetch(input) {
+    void input;
+    fetchCalls.push([...arguments]);
     return Promise.resolve('native fetch response');
   }
 

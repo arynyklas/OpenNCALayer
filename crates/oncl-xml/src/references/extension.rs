@@ -19,7 +19,7 @@ fn leaf_bytes(document: &mut XmlDocument, bound: &BoundMetadata, max: usize) -> 
 }
 fn unique_id(document: &mut XmlDocument, signature: Region, suffix: &str) -> Result<String> {
     for n in 0..64 {
-        let id = format!("oncl-{}-{suffix}-{n}", signature.offset);
+        let id = format!("xades-{}-{suffix}-{n}", signature.offset);
         if document.lookup_id(&id)?.is_none() {
             return Ok(id);
         }

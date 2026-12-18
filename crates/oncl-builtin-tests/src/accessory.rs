@@ -8,7 +8,7 @@ use oncl_plugin::core::CoreHooks;
 use oncl_protocol::{AddInfo, Module, Reply};
 use std::sync::Arc;
 
-pub use oncl_builtin_accessory::{MODULE_NAME, SYMNAME, bundles};
+pub use oncl_builtin_accessory::{MODULE_NAME, bundles};
 pub use oncl_plugin::core::{Bundles, UiCallback, UiRequest};
 
 struct Settings {

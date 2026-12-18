@@ -2,17 +2,19 @@
 //
 // Relays bridge protocol frames between the page shim and the background
 // (`runtime.connect({name: "oncl"})`, one port per frame, opened on first use). The shim is
-// reached by `CustomEvent`s on `document` with JSON strings in `detail` when it runs in the
-// page's own world, or by plain calls when it runs in this same content-script global
-// (Firefox before 128); then page events are not listened to at all. Sids on this port are
-// the shim's local ones; the background maps them to the daemon's. Outgoing messages are cut
-// into pieces of at most 8 MiB (UTF-16 code units) so every native frame stays under the
-// daemon's frame limit; incoming pieces are joined back into whole messages.
+// reached by `CustomEvent`s on `document` with JSON strings in `detail` over a random 128-bit
+// channel pair negotiated once at `document_start` when it runs in the page's own world, or by
+// plain calls when it runs in this same content-script global (Firefox before 128); then page
+// events are not listened to at all. Sids on this port are the shim's local ones; the background
+// maps them to the daemon's. Outgoing messages are cut into pieces of at most 8 MiB (UTF-16 code
+// units) so every native frame stays under the daemon's frame limit; incoming pieces are joined
+// back into whole messages.
 (function () {
   'use strict';
 
-  const TO_EXT = '__oncl_to_ext';
-  const TO_PAGE = '__oncl_to_page';
+  // One-shot document_start handshake event; both sides remove their listener once paired.
+  const HANDSHAKE = 'c4f8a2e1d9b37065';
+  const CHANNEL_RE = /^[0-9a-f]{32}$/;
   const PORT_NAME = 'oncl';
   // The property of the content-script global where the shim and the bridge meet (Xray).
   const LINK = '__oncl_link';
@@ -61,6 +63,26 @@
   }
   // </oncl-common>
 
+  /** `value` is a 128-bit hex channel name. */
+  const isChannel = (value) => typeof value === 'string' && CHANNEL_RE.test(value);
+
+  /** A random 128-bit hex event name (32 hex chars, no identifying prefix). */
+  function randomChannel(win) {
+    const bytes = new Uint8Array(16);
+    (win.crypto || crypto).getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+    return out;
+  }
+
+  /** A distinct pair of random 128-bit channel names `{ e, p }` (to-ext, to-page). */
+  function randomPair(win) {
+    const e = randomChannel(win);
+    let p = randomChannel(win);
+    while (p === e) p = randomChannel(win);
+    return { e, p };
+  }
+
   /** Cuts well-formed `text` into pieces of at most `PIECE` code units, never inside a pair. */
   function split(text) {
     const pieces = [];
@@ -97,10 +119,13 @@
     // --- Link to the shim -----------------------------------------------------------------
     const channel = linkChannel(sandbox);
     let direct = false;
+    let paired = false;
+    let toExt = null;
+    let toPageName = null;
 
     function toPage(frame) {
       if (!direct) {
-        doc.dispatchEvent(new win.CustomEvent(TO_PAGE, { detail: JSON.stringify(frame) }));
+        if (toPageName !== null) doc.dispatchEvent(new win.CustomEvent(toPageName, { detail: JSON.stringify(frame) }));
         return;
       }
       // Like an event listener's: a throw in the shim (page code it calls, e.g. a page
@@ -120,14 +145,45 @@
       } catch {
         return;
       }
-      if (frame !== null && typeof frame === 'object') fromPage(frame);
+      if (frame === null || typeof frame !== 'object') return;
+      if (frame.t === 'ack') {
+        paired = true;
+        return;
+      }
+      fromPage(frame);
+    }
+
+    function disarmHandshake() {
+      doc.removeEventListener(HANDSHAKE, onHandshake);
+      doc.removeEventListener('DOMContentLoaded', disarmHandshake);
+    }
+
+    function onHandshake(event) {
+      if (direct || paired || typeof event.detail !== 'string') return;
+      let msg;
+      try {
+        msg = JSON.parse(event.detail);
+      } catch {
+        return;
+      }
+      if (msg === null || typeof msg !== 'object' || msg.r !== 's') return;
+      if (!isChannel(msg.e) || !isChannel(msg.p) || msg.e === msg.p) return;
+      paired = true;
+      toExt = msg.e;
+      toPageName = msg.p;
+      disarmHandshake();
+      doc.addEventListener(toExt, fromEvent);
+      doc.dispatchEvent(new win.CustomEvent(toPageName, { detail: '{"t":"ack"}' }));
     }
 
     /** The shim runs in this global: plain calls from now on, page events are ignored. */
     function goDirect() {
       if (direct) return;
       direct = true;
-      doc.removeEventListener(TO_EXT, fromEvent);
+      disarmHandshake();
+      if (toExt !== null) doc.removeEventListener(toExt, fromEvent);
+      toExt = null;
+      toPageName = null;
     }
 
     /** The port to the background, connecting if needed; `null` if the extension is gone. */
@@ -248,8 +304,28 @@
       goDirect();
       if (frame !== null && typeof frame === 'object') fromPage(frame);
     };
-    if (channel.toPage) goDirect();
-    else doc.addEventListener(TO_EXT, fromEvent);
+    if (channel.toPage) {
+      goDirect();
+    } else {
+      // Offer a fresh pair in case the shim already started in the page world; otherwise wait
+      // until `DOMContentLoaded` (or disarm right away if the document is already past `loading`).
+      const offer = randomPair(win);
+      toExt = offer.e;
+      toPageName = offer.p;
+      doc.addEventListener(toExt, fromEvent);
+      doc.dispatchEvent(new win.CustomEvent(HANDSHAKE, { detail: JSON.stringify({ r: 'b', e: toExt, p: toPageName }) }));
+      if (!paired) {
+        doc.removeEventListener(toExt, fromEvent);
+        toExt = null;
+        toPageName = null;
+        if (typeof doc.readyState !== 'string' || doc.readyState === 'loading') {
+          doc.addEventListener(HANDSHAKE, onHandshake);
+          if (doc.readyState === 'loading') {
+            doc.addEventListener('DOMContentLoaded', disarmHandshake, { once: true });
+          }
+        }
+      }
+    }
     toPage({ t: 'ready' });
   }
 

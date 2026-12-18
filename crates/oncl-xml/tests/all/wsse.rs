@@ -133,7 +133,7 @@ fn duplicate_body_id_and_wrapping() {
         &format!("<m:wrapper xmlns:m='urn:evil'>{old}</m:wrapper></s:Header>"),
     );
     assert!(check(moved.as_bytes(), &WsseVerifyProfile::default()).is_err());
-    let duplicate = xml.replace("</s:Header>", "<m:fake xmlns:m='urn:evil' xmlns:u='http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd' u:Id='oncl-body'/></s:Header>");
+    let duplicate = xml.replace("</s:Header>", "<m:fake xmlns:m='urn:evil' xmlns:u='http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd' u:Id='Body'/></s:Header>");
     assert!(check(duplicate.as_bytes(), &WsseVerifyProfile::default()).is_err());
 }
 #[test]
@@ -167,8 +167,7 @@ fn multiple_headers_namespaces() {
     );
     assert!(
         check(
-            xml.replace("URI=\"#oncl-body\"", "URI=\"#%6fncl-body\"")
-                .as_bytes(),
+            xml.replace("URI=\"#Body\"", "URI=\"#%42ody\"").as_bytes(),
             &WsseVerifyProfile::default()
         )
         .is_err()
@@ -205,7 +204,7 @@ fn binary_token_soap12_role_timestamp_and_covered_header() {
     for changed in [
         xml.replace("urn:service:recipient", "urn:wrong:recipient"),
         xml.replace("ValueType=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3\"", "ValueType=\"urn:wrong\""),
-        xml.replace("URI=\"#oncl-token\"", "URI=\"#oncl-body\""),
+        xml.replace("URI=\"#SecurityToken\"", "URI=\"#Body\""),
         xml.replace("URI=\"#freshness\"", "URI=\"#routing\""),
         xml.replace("u:Id='routing'", "u:Id='routing' Id='alias'"),
     ] { assert!(check(changed.as_bytes(), &profile.verification).is_err()); }
@@ -1054,6 +1053,29 @@ fn sizing_unicode_many_headers_timestamp_exact_fit_and_one_byte_short() {
                 drop(report);
                 output.finish(&scope).unwrap();
             }
+        }
+    }
+}
+
+#[test]
+fn default_wsse_output_contains_no_product_fingerprints() {
+    for token_reference in [
+        wsse::TokenReference::NcanodeX509KeyIdentifier,
+        wsse::TokenReference::BinarySecurityToken,
+    ] {
+        let profile = SourceWsseSignProfile {
+            token_reference,
+            ..SourceWsseSignProfile::default()
+        };
+        let xml = String::from_utf8(signed(SOAP.as_bytes(), &profile)).unwrap();
+        let lower = xml.to_ascii_lowercase();
+        assert!(
+            !lower.contains("oncl") && !lower.contains("openncalayer"),
+            "unexpected product fingerprint in signed WSSE SOAP: {xml}"
+        );
+        assert!(xml.contains("URI=\"#Body\""));
+        if token_reference == wsse::TokenReference::BinarySecurityToken {
+            assert!(xml.contains("URI=\"#SecurityToken\""));
         }
     }
 }

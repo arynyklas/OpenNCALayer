@@ -650,32 +650,20 @@ impl Scenarios<'_> {
     }
 
     /// 5. The daemon logs `origin=http://127.0.0.1:<port>` for the page's sockets, never an
-    ///    origin the page claims. Where page events reach the bridge, a page forging a bridge
-    ///    `open` with `origin: "https://evil.example"` gets its socket with the real origin.
-    ///    Where the shim calls the bridge directly (Firefox ESR 115), the forged `open` gets
-    ///    no answer at all, and an ordinary socket carries the real origin.
+    ///    origin the page claims. A page trying to forge `__oncl_to_ext` or replay the
+    ///    `document_start` handshake gets no answer at all, and an ordinary socket carries the
+    ///    real origin.
     fn origin(&self) -> anyhow::Result<()> {
         let real = format!("origin=http://127.0.0.1:{}", self.page_port);
         let before = self.sandbox.logs().matches(&real).count();
-        let socket = if self.browser.shim_in_page_world() {
-            let result = self.step("forged_open", Value::Null)?;
-            let frame = &result["frame"];
-            ensure!(
-                frame["t"] == "msg" && frame["data"] == oncl_protocol::greeting(),
-                "the forged open was not served by the daemon: {frame}"
-            );
-            "the forged open"
-        } else {
-            let result = self.step("forged_open", json!(FORGED_SILENCE_MS))?;
-            ensure!(
-                result["frame"].is_null(),
-                "the bridge answered a page event: {}",
-                result["frame"]
-            );
-            let result = self.step("greeting", Value::Null)?;
-            expect_text(&result["first"], &oncl_protocol::greeting(), "greeting")?;
-            "the page's socket"
-        };
+        let result = self.step("forged_open", json!(FORGED_SILENCE_MS))?;
+        ensure!(
+            result["frame"].is_null(),
+            "the bridge answered a forged page event: {}",
+            result["frame"]
+        );
+        let result = self.step("greeting", Value::Null)?;
+        expect_text(&result["first"], &oncl_protocol::greeting(), "greeting")?;
         // The log writer runs on its own thread: give it a moment.
         let deadline = Instant::now() + Duration::from_secs(5);
         let logs = loop {
@@ -687,7 +675,7 @@ impl Scenarios<'_> {
         };
         ensure!(
             logs.matches(&real).count() > before,
-            "the daemon log has no new `{real}` for {socket}"
+            "the daemon log has no new `{real}` for the page's socket"
         );
         ensure!(
             !logs.contains("evil.example"),

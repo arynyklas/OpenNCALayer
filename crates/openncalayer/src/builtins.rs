@@ -84,6 +84,7 @@ mod tests {
             .map(|(s, v)| (s.to_owned(), v.to_owned()))
             .collect();
         expected.sort();
+        assert!(!about.iter().any(|(s, _)| s.contains("openncalayer")));
         assert_eq!(about, expected);
         // Without plugins, the same.
         let registry = crate::build_registry(services(), Arc::new(|_| {}), None).unwrap();

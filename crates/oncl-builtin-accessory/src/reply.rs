@@ -1,12 +1,9 @@
-//! What the module reports of the original's bundles and modules and of OpenNCALayer itself.
+//! What the module reports of the original's bundles and modules.
 
 use oncl_pdk::abi::Os;
 
 /// Name the module is registered under.
 pub const MODULE_NAME: &str = "kz.gov.pki.ncalayerservices.accessory";
-
-/// The bundle symbolic name `getBundles` reports OpenNCALayer under.
-pub const SYMNAME: &str = "io.github.arynyklas.openncalayer";
 
 /// The original's modules as `getServices` lists them on `os`: in the order of its OSGi
 /// service registry, which its builds for Windows and for Linux keep differently. macOS
@@ -43,12 +40,9 @@ pub const CORE_BUNDLES: [(&str, &str); 8] = [
 ];
 
 /// What `getBundles` reports of a core of this version, `(symname, version)` in the order
-/// they go into its map: the original's framework and core bundles, then OpenNCALayer itself
-/// ([`SYMNAME`]).
+/// they go into its map: the original's framework and core bundles.
 pub fn bundles() -> Vec<(&'static str, &'static str)> {
-    let mut bundles = CORE_BUNDLES.to_vec();
-    bundles.push((SYMNAME, env!("CARGO_PKG_VERSION")));
-    bundles
+    CORE_BUNDLES.to_vec()
 }
 
 /// `Bundle.getVersion().toString()` of a bundle whose manifest says `version`: the OSGi

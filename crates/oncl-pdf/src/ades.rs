@@ -1558,6 +1558,7 @@ fn append_timestamp(
     let xref = form
         .checked_add(3)
         .ok_or(PdfError::Limit("object identifiers"))?;
+    let field_name = update.plan.unique_field_name("Timestamp", signature)?;
     if let Value::Dict(catalog) = &mut update.plan.catalog {
         catalog.insert(b"AcroForm".to_vec(), Value::Ref(form, 0));
     }
@@ -1591,10 +1592,7 @@ fn append_timestamp(
     );
     let value = Value::Dict(BTreeMap::from([
         (b"FT".to_vec(), Value::Name(b"Sig".to_vec())),
-        (
-            b"T".to_vec(),
-            Value::Bytes(format!("ONCLTimestamp{signature}").into_bytes(), 0..0),
-        ),
+        (b"T".to_vec(), Value::Bytes(field_name, 0..0)),
         (b"V".to_vec(), Value::Ref(signature, 0)),
     ]));
     offsets.insert(

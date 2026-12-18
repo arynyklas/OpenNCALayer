@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { bridgeEnd, bridgeLink, loadScript, pageWindow, tick, until, vendoredClient } from './env.mjs';
+import { HANDSHAKE, bridgeEnd, bridgeLink, loadScript, pageWindow, tick, until, vendoredClient } from './env.mjs';
 
 const installShim = loadScript('shim.js');
 const GREETING = '{"result":{"version":"1.4"}}';
@@ -330,10 +330,11 @@ for (const { name, xray } of MODES) {
       assert.equal(window.WebSocket.length, 1);
       assert.equal(window.fetch.name, 'fetch');
       assert.equal(window.fetch.length, 1);
-      // Writable, as for any script function (the page's own is read-only).
+      // Read-only in the page world (Proxy preserves the native constructor's descriptor);
+      // writable in Firefox Xray (exportFunction produces a script function).
       assert.deepEqual(Object.getOwnPropertyDescriptor(window.WebSocket, 'prototype'), {
         value: env.NativeWebSocket.prototype,
-        writable: true,
+        writable: xray,
         enumerable: false,
         configurable: false,
       });
@@ -506,4 +507,123 @@ test('Firefox Xray: the page gets exported functions only, the bridge direct cal
   assert.equal(added.length, 1);
   assert.ok(sandbox.exported.has(added[0][1]), 'abort listener');
   assert.ok(sandbox.cloned.has(added[0][2]), 'abort listener options');
+});
+
+test('page world: WebSocket, fetch and virtual socket members report [native code] without leaking source', () => {
+  const env = setupPage({ xray: false });
+  const { window } = env;
+  const leaked = ['NativeWebSocket', 'VirtualWebSocket', 'isNcaLayer', 'socketUrl', 'socketOf', 'bridgeAlive', 'oncl'];
+  const checkNative = (fn, label) => {
+    const text = Function.prototype.toString.call(fn);
+    assert.ok(text.includes('[native code]'), `${label}: expected [native code], got ${text}`);
+    for (const token of leaked) {
+      assert.ok(!text.includes(token), `${label}: leaked ${token} in ${text}`);
+    }
+  };
+  checkNative(window.WebSocket, 'window.WebSocket');
+  checkNative(window.fetch, 'window.fetch');
+  const ws = new window.WebSocket('wss://127.0.0.1:13579/');
+  const members = Object.getPrototypeOf(ws);
+  for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(members))) {
+    for (const [kind, fn] of [['get', descriptor.get], ['set', descriptor.set], ['value', descriptor.value]]) {
+      if (typeof fn === 'function') checkNative(fn, `${key}.${kind}`);
+    }
+  }
+});
+
+test('page world: legacy __oncl_* and handshake events are ignored after pairing', () => {
+  for (const bridgeFirst of [true, false]) {
+    const env = pageWindow({ xray: false });
+    let bridge;
+    if (bridgeFirst) {
+      bridge = bridgeEnd(env.document);
+      installShim(env.window, undefined);
+      bridge.send({ t: 'ready' });
+    } else {
+      installShim(env.window, undefined);
+      bridge = bridgeEnd(env.document);
+      bridge.send({ t: 'ready' });
+    }
+    bridge.answerReady = true;
+
+    const ws = new env.window.WebSocket('wss://127.0.0.1:13579/');
+    assert.equal(ws.readyState, 0);
+
+    const attackerExt = '11111111111111111111111111111111';
+    const attackerPage = '22222222222222222222222222222222';
+    const seen = [];
+    for (const name of ['__oncl_to_ext', '__oncl_to_page', attackerExt, attackerPage]) {
+      env.document.addEventListener(name, (e) => seen.push([name, e.detail]));
+    }
+    // Replay handshake as fake bridge and forge legacy __oncl_to_page frames.
+    env.document.dispatchEvent(
+      new CustomEvent(HANDSHAKE, { detail: JSON.stringify({ r: 'b', e: attackerExt, p: attackerPage }) }),
+    );
+    env.document.dispatchEvent(new CustomEvent('__oncl_to_page', { detail: JSON.stringify({ t: 'open', sid: 1 }) }));
+    env.document.dispatchEvent(new CustomEvent(attackerPage, { detail: JSON.stringify({ t: 'open', sid: 1 }) }));
+    assert.equal(ws.readyState, 0, `bridgeFirst=${bridgeFirst}: forged open must not open socket`);
+    // Only the two events we ourselves dispatched on __oncl_to_page and attackerPage were seen;
+    // the shim never responded on attackerExt or __oncl_to_ext.
+    assert.deepEqual(
+      seen.filter(([name]) => name === '__oncl_to_ext' || name === attackerExt),
+      [],
+    );
+  }
+});
+
+test('page world: monkey-patching CustomEvent, dispatchEvent or JSON after installShim cannot intercept private channel', async () => {
+  const env = setupPage({ xray: false });
+  const { window, document } = env;
+  const captured = [];
+
+  const origCustomEvent = window.CustomEvent;
+  const origDocDispatch = document.dispatchEvent;
+  const origProtoDispatch = EventTarget.prototype.dispatchEvent;
+  const origStringify = JSON.stringify;
+  const origParse = JSON.parse;
+
+  window.CustomEvent = class PatchedCustomEvent extends origCustomEvent {
+    constructor(type, init) {
+      captured.push(['CustomEvent', type, init?.detail]);
+      super(type, init);
+    }
+  };
+  document.dispatchEvent = function (event) {
+    captured.push(['doc.dispatchEvent', event.type, event.detail]);
+    return origDocDispatch.call(this, event);
+  };
+  EventTarget.prototype.dispatchEvent = function (event) {
+    if (this === document) captured.push(['proto.dispatchEvent', event.type, event.detail]);
+    return origProtoDispatch.call(this, event);
+  };
+  JSON.stringify = function (...args) {
+    captured.push(['JSON.stringify', args[0]]);
+    return origStringify.apply(this, args);
+  };
+  JSON.parse = function (...args) {
+    captured.push(['JSON.parse', args[0]]);
+    return origParse.apply(this, args);
+  };
+
+  try {
+    const ws = new window.WebSocket('wss://127.0.0.1:13579/');
+    assert.deepEqual(env.frames(), [{ t: 'open', sid: 1, url: 'wss://127.0.0.1:13579/' }]);
+    env.bridge.send({ t: 'open', sid: 1 });
+    assert.equal(ws.readyState, 1);
+    ws.send('secret');
+    assert.deepEqual(env.frames().at(-1), { t: 'msg', sid: 1, data: 'secret' });
+
+    const probe = window.fetch('https://127.0.0.1:13579/');
+    assert.deepEqual(env.frames().at(-1), { t: 'probe' });
+    env.bridge.send({ t: 'probe', ok: true });
+    assert.equal((await probe).status, 200);
+
+    assert.deepEqual(captured, []);
+  } finally {
+    window.CustomEvent = origCustomEvent;
+    document.dispatchEvent = origDocDispatch;
+    EventTarget.prototype.dispatchEvent = origProtoDispatch;
+    JSON.stringify = origStringify;
+    JSON.parse = origParse;
+  }
 });

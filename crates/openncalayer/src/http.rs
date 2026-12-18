@@ -28,6 +28,10 @@ pub(crate) struct Response {
     content_type: &'static str,
     /// The `Allow` header (405).
     allow: Option<&'static str>,
+    /// Emit `Cross-Origin-Resource-Policy: same-origin`. Omitted on `GET /` so
+    /// cross-origin `fetch("https://127.0.0.1:13579/", { mode: "no-cors" })`
+    /// probes from `ncalayer-js-client` succeed.
+    same_origin_only: bool,
     body: Cow<'static, [u8]>,
 }
 
@@ -38,6 +42,7 @@ impl Response {
             reason,
             content_type: "text/plain; charset=utf-8",
             allow: None,
+            same_origin_only: true,
             body: Cow::Borrowed(body.as_bytes()),
         }
     }
@@ -57,6 +62,7 @@ impl Response {
             reason: "OK",
             content_type,
             allow: None,
+            same_origin_only: true,
             body: Cow::Borrowed(body),
         }
     }
@@ -94,12 +100,16 @@ impl Response {
     pub(crate) fn to_bytes(&self) -> Vec<u8> {
         let mut head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
-             Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n",
+             Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
+             X-Frame-Options: DENY\r\nConnection: close\r\n",
             self.status,
             self.reason,
             self.content_type,
             self.body.len()
         );
+        if self.same_origin_only {
+            head.push_str("Cross-Origin-Resource-Policy: same-origin\r\n");
+        }
         if let Some(allow) = self.allow {
             head.push_str(&format!("Allow: {allow}\r\n"));
         }
@@ -129,6 +139,7 @@ pub(crate) fn respond(method: &str, target: &str) -> Response {
             reason: "OK",
             content_type: "text/html; charset=utf-8",
             allow: None,
+            same_origin_only: path != "/",
             body: Cow::Owned(
                 SELFTEST_PAGE
                     .replace("{{version}}", env!("CARGO_PKG_VERSION"))
@@ -230,5 +241,88 @@ mod tests {
         assert!(text.starts_with("HTTP/1.1 405 Method Not Allowed\r\n"));
         assert!(text.contains("\r\nAllow: GET\r\n"));
         assert!(text.contains("\r\nContent-Length: 47\r\n"));
+    }
+
+    #[test]
+    fn responses_block_cross_origin_subresources_and_framing() {
+        let header_lines = |response: Response| -> Vec<String> {
+            let bytes = response.to_bytes();
+            let head_end = bytes
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .expect("HTTP header terminator");
+            std::str::from_utf8(&bytes[..head_end])
+                .unwrap()
+                .split("\r\n")
+                .map(str::to_owned)
+                .collect()
+        };
+
+        // `GET /` is probed cross-origin via `fetch(..., { mode: "no-cors" })` by
+        // `ncalayer-js-client`, so it must NOT emit Cross-Origin-Resource-Policy,
+        // while keeping framing and MIME-sniffing protections.
+        for path in ["/", "/?probe=1"] {
+            let response = respond("GET", path);
+            assert_eq!(response.status(), 200, "{path}");
+            let lines = header_lines(response);
+            assert!(
+                lines.iter().any(|l| l == "X-Frame-Options: DENY"),
+                "{path}: {lines:?}"
+            );
+            assert!(
+                lines.iter().any(|l| l == "X-Content-Type-Options: nosniff"),
+                "{path}: {lines:?}"
+            );
+            assert!(
+                !lines.iter().any(|l| l
+                    .to_ascii_lowercase()
+                    .starts_with("cross-origin-resource-policy:")),
+                "{path}: {lines:?}"
+            );
+        }
+
+        // `/openncalayer/*` and `/demo/*` stay same-origin-only.
+        for path in [
+            SELFTEST,
+            "/demo/",
+            "/demo/vendor/ncalayer-client.js",
+            "/demo/vendor/LICENSE",
+        ] {
+            let response = respond("GET", path);
+            assert_eq!(response.status(), 200, "{path}");
+            let lines = header_lines(response);
+            assert!(
+                lines
+                    .iter()
+                    .any(|l| l == "Cross-Origin-Resource-Policy: same-origin"),
+                "{path}: {lines:?}"
+            );
+            assert!(
+                lines.iter().any(|l| l == "X-Frame-Options: DENY"),
+                "{path}: {lines:?}"
+            );
+            assert!(
+                lines.iter().any(|l| l == "X-Content-Type-Options: nosniff"),
+                "{path}: {lines:?}"
+            );
+        }
+
+        let reports = SelftestReports::new();
+        let own = "https://127.0.0.1:13579";
+        let report_resp = selftest_report(Some(own), own, b"Mozilla/5.0", &reports);
+        assert_eq!(report_resp.status(), 204);
+        let report_lines = header_lines(report_resp);
+        assert!(
+            report_lines
+                .iter()
+                .any(|l| l == "Cross-Origin-Resource-Policy: same-origin"),
+            "{report_lines:?}"
+        );
+        assert!(report_lines.iter().any(|l| l == "X-Frame-Options: DENY"));
+        assert!(
+            report_lines
+                .iter()
+                .any(|l| l == "X-Content-Type-Options: nosniff")
+        );
     }
 }
