@@ -1,0 +1,11 @@
+[
+  {
+    "change": "added",
+    "id": "bundle:one.expresso.nca"
+  },
+  {
+    "change": "modified",
+    "id": "manifest",
+    "reason": "content"
+  }
+]

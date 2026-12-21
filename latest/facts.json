@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "manifest": {
-    "sha256": "ba4f69d77fcc67a5b3fd744f3990c4a5aeebff289ec634dba82b20052f024111",
-    "size": 33774,
+    "sha256": "bace21cfcd508ada7879a161d9175fd5cf472b510af90a8d8c496753382c4cf4",
+    "size": 34374,
     "version": "1.4",
     "info": " NCALayer жоспар бойынша жаңартылады.\nПлановое обновление сертификатов подписи NCALayer.",
     "updurl": "http://crl.pki.gov.kz/updates/ncalayer.der",
@@ -90,7 +90,7 @@
       "not_before": "2024-10-10T06:14:03Z",
       "not_after": "2027-10-10T06:14:03Z"
     },
-    "signing_time": "2026-12-10T04:23:48Z",
+    "signing_time": "2026-12-21T04:53:07Z",
     "extra": {}
   },
   "bundles": {
@@ -812,6 +812,22 @@
       "extra": {},
       "fetch": "ok",
       "jar": "6549a74d4ed8474d330c00873672148eece08a139422a8c49e26643e5cfd190a",
+      "signer_matches": true
+    },
+    "one.expresso.nca": {
+      "name": "Expresso Business Suite",
+      "version": "0.2.0",
+      "required": false,
+      "hidden": false,
+      "banned": false,
+      "info": "ИС Expresso Business Suite добавлен 18.12.2026",
+      "url": "https://expresso-prd.fra1.cdn.digitaloceanspaces.com/nca/rad-ncalayer-bundle-0.2.0.jar",
+      "hash": "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398",
+      "csernum": "06271462478c2a5d651c0c64de42da0a",
+      "chash": "5ea2cb50c6dbd899463606a9fba39fbab50a9a9984d346f8b1df6dddb3254a8c",
+      "extra": {},
+      "fetch": "ok",
+      "jar": "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398",
       "signer_matches": true
     },
     "org.skf.osgi.SKFModule": {
@@ -534129,6 +534145,102 @@
         "ports": []
       },
       "libraries": {},
+      "natives": {},
+      "keystores": {},
+      "embedded_manifests": {}
+    },
+    "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398": {
+      "size": 151351,
+      "symname": null,
+      "version": "0.2.0",
+      "entries": 91,
+      "content_sha256": "d72200019f4a1418fe021d4955a818941051ea7bd9bf580613891d993d49ee0e",
+      "manifest_mf": {
+        "Bundle-Activator": "one.expresso.nca.osgi.EsedoBundleActivator",
+        "Bundle-Name": "ИС Expresso Business Suite",
+        "Bundle-Version": "0.2.0",
+        "Export-Package": "one.expresso.nca.osgi",
+        "Import-Package": "kz.gov.pki.kalkan.asn1,kz.gov.pki.kalkan.asn1.cms,kz.gov.pki.kalkan.asn1.pkcs,kz.gov.pki.kalkan.asn1.knca,kz.gov.pki.kalkan.asn1.ocsp,kz.gov.pki.kalkan.asn1.x509,kz.gov.pki.kalkan.jce,kz.gov.pki.kalkan.jce.provider,kz.gov.pki.kalkan.jce.provider.cms,kz.gov.pki.kalkan.ocsp,kz.gov.pki.kalkan.tsp,kz.gov.pki.kalkan.util.encoders,kz.gov.pki.osgi.layer.api,org.osgi.framework,org.osgi.service.log,org.osgi.util.tracker,org.json,javax.security.auth.x500,javax.swing,javax.swing.border,javax.swing.event,javax.swing.filechooser,javax.swing.plaf,javax.swing.plaf.basic,javax.swing.text,java.awt,java.awt.event"
+      },
+      "signers": {
+        "META-INF/DIGICERT.RSA": {
+          "serial": "06271462478c2a5d651c0c64de42da0a",
+          "sha256": "5ea2cb50c6dbd899463606a9fba39fbab50a9a9984d346f8b1df6dddb3254a8c",
+          "subject": "CN=LLP \\\"CodeSmith\\\",O=LLP \\\"CodeSmith\\\",L=Almaty,C=KZ"
+        }
+      },
+      "api": {
+        "classes": {
+          "one.expresso.nca.osgi.Dispatcher": {
+            "kind": "class",
+            "super_name": "java.lang.Object",
+            "interfaces": [],
+            "methods": [
+              "<init>(Lone/expresso/nca/core/generators/DetachedCmsSigner;Lone/expresso/nca/gui/GuiService;Ljava/lang/String;I)V",
+              "dispatch(Lorg/json/JSONObject;)Lone/expresso/nca/osgi/Response;"
+            ],
+            "fields": []
+          },
+          "one.expresso.nca.osgi.EsedoBundleActivator": {
+            "kind": "class",
+            "super_name": "java.lang.Object",
+            "interfaces": [
+              "org.osgi.framework.BundleActivator"
+            ],
+            "methods": [
+              "<init>()V",
+              "start(Lorg/osgi/framework/BundleContext;)V",
+              "stop(Lorg/osgi/framework/BundleContext;)V"
+            ],
+            "fields": [
+              "MODULE_NAME:Ljava/lang/String;"
+            ]
+          },
+          "one.expresso.nca.osgi.Response": {
+            "kind": "class",
+            "super_name": "java.lang.Object",
+            "interfaces": [],
+            "methods": [
+              "code()Ljava/lang/String;",
+              "error(Ljava/lang/String;)Lone/expresso/nca/osgi/Response;",
+              "message()Ljava/lang/String;",
+              "responseObject()Ljava/lang/String;",
+              "success(Ljava/lang/String;Ljava/lang/String;)Lone/expresso/nca/osgi/Response;",
+              "toJson()Ljava/lang/String;",
+              "toString()Ljava/lang/String;"
+            ],
+            "fields": [
+              "CODE_ERROR:Ljava/lang/String;",
+              "CODE_OK:Ljava/lang/String;"
+            ]
+          },
+          "one.expresso.nca.osgi.SignModuleService": {
+            "kind": "class",
+            "super_name": "java.lang.Object",
+            "interfaces": [
+              "kz.gov.pki.osgi.layer.api.ModuleService"
+            ],
+            "methods": [
+              "<init>(Lone/expresso/nca/osgi/Dispatcher;)V",
+              "create(Ljava/lang/String;)Lone/expresso/nca/osgi/SignModuleService;",
+              "process(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+            ],
+            "fields": []
+          }
+        },
+        "ncalayer_methods": [],
+        "names": [
+          "one.expresso.nca.NCAModule"
+        ],
+        "error_codes": [
+          "UNKNOWN_CAUSE"
+        ],
+        "urls": [],
+        "ports": []
+      },
+      "libraries": {
+        "one.expresso": 84
+      },
       "natives": {},
       "keystores": {},
       "embedded_manifests": {}

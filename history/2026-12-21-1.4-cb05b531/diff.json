@@ -1,0 +1,39 @@
+{
+  "baseline": false,
+  "manifest": {
+    "version": null,
+    "info": null,
+    "updurl": null,
+    "syspkgs": {
+      "added": [],
+      "removed": []
+    },
+    "disturls": [],
+    "signer": null,
+    "extra": {},
+    "resigned_only": false
+  },
+  "core": {},
+  "plugins": {
+    "one.expresso.nca": {
+      "added": {
+        "name": "Expresso Business Suite",
+        "version": "0.2.0",
+        "required": false,
+        "hidden": false,
+        "banned": false,
+        "info": "ИС Expresso Business Suite добавлен 18.12.2026",
+        "url": "https://expresso-prd.fra1.cdn.digitaloceanspaces.com/nca/rad-ncalayer-bundle-0.2.0.jar",
+        "hash": "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398",
+        "csernum": "06271462478c2a5d651c0c64de42da0a",
+        "chash": "5ea2cb50c6dbd899463606a9fba39fbab50a9a9984d346f8b1df6dddb3254a8c",
+        "extra": {},
+        "fetch": "ok",
+        "jar": "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398",
+        "signer_matches": true
+      }
+    }
+  },
+  "distributions": {},
+  "notes": []
+}

@@ -496,6 +496,17 @@
       "failures": 0,
       "status": "ok"
     },
+    "bundle:one.expresso.nca": {
+      "url": "https://expresso-prd.fra1.cdn.digitaloceanspaces.com/nca/rad-ncalayer-bundle-0.2.0.jar",
+      "size": null,
+      "etag": null,
+      "last_modified": null,
+      "sha256": "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398",
+      "published_sha1": null,
+      "manifest_hash": "209bd3334ae88823e5654561da6af33f760144f1a9f9e19bec24156f218d1398",
+      "failures": 0,
+      "status": "ok"
+    },
     "bundle:org.skf.osgi.SKFModule": {
       "url": "https://portal.efis.kz/static/?fileName=SkfLayerBundle-1.6.2.jar",
       "size": null,
@@ -586,10 +597,10 @@
     },
     "manifest": {
       "url": "https://crl.pki.gov.kz/updates/ncalayer.der",
-      "size": 33774,
+      "size": 34374,
       "etag": null,
       "last_modified": null,
-      "sha256": "ba4f69d77fcc67a5b3fd744f3990c4a5aeebff289ec634dba82b20052f024111",
+      "sha256": "bace21cfcd508ada7879a161d9175fd5cf472b510af90a8d8c496753382c4cf4",
       "published_sha1": null,
       "manifest_hash": null,
       "failures": 0,
