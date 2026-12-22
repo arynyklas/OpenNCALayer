@@ -603,7 +603,7 @@
       "sha256": "bace21cfcd508ada7879a161d9175fd5cf472b510af90a8d8c496753382c4cf4",
       "published_sha1": null,
       "manifest_hash": null,
-      "failures": 1,
+      "failures": 2,
       "status": "failing"
     },
     "page:korporativnoy-seti": {
