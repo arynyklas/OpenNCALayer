@@ -2,7 +2,7 @@ use super::reader::{Reader, malformed};
 use super::{ALGORITHMS, StreamError, parse};
 use crate::cms::asn1::SignerInfo;
 use crate::cms::report::PreparedCms;
-use crate::cms::verify::{ContentDigests, Signer};
+use crate::cms::verify::{ContentDigests, Signer, refuse_second_content};
 use crate::io::Source;
 use crate::key::SigAlg;
 use crate::resource::{ProcessingError, ResourceScope};
@@ -11,6 +11,9 @@ use der::{Decode, Encode, Reader as _, SliceReader};
 
 /// Verify all signers and apply the same F03 trust, status, TSA and time policy
 /// as bounded validation. Unknown status is never a complete Valid verdict.
+///
+/// `detached` is for a CMS without encapsulated content; beside one it is refused unread
+/// ([`crate::cms::CmsError::Constraint`]).
 pub fn verify(
     input: Source<'_>,
     detached: Option<Source<'_>>,
@@ -96,6 +99,7 @@ pub(super) fn verify_parsed(
     scope: &mut ResourceScope,
 ) -> Result<(ValidationReport, [Option<crate::digest::DigestValue>; 4]), StreamError> {
     scope.checkpoint()?;
+    refuse_second_content(!parsed.inspection.detached, detached.is_some())?;
     // Charge decoded certificate/attribute trees, candidate clones, crypto
     // scratch and ephemeral Judge reports before the existing code allocates.
     // Content was excluded from this representation by the streaming reader.
