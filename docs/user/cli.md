@@ -31,7 +31,7 @@ printf abc | ./oncl-<version>-linux-x64/oncl hash --algorithm sha256 --input -
 |---|---|
 | `hash --algorithm sha256\|gost2004\|gost2015-512 --input -` | Потоковый дайджест файла или stdin |
 | `sign --profile …` | Подпись закрытым ключом, привязанная к источнику (см. ниже) |
-| `verify --profile …` | Проверка с доверием, которое задаёт оператор; отсоединённая подпись через `--detached` |
+| `verify --profile …` | Проверка с доверием, которое задаёт оператор; отсоединённая подпись через `--detached`. Если документ уже есть внутри подписи, с `--detached` команда откажет |
 | `extract` | Содержимое CMS как есть, без проверки |
 | `inspect --profile certificate\|container\|cms\|named-key` | Только открытые метаданные |
 | `extend --profile cms\|xml\|pdf --level b\|t\|lt\|lta` | Добавление доказательств к подписи без ключа |

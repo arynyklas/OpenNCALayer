@@ -839,7 +839,7 @@ pub(crate) fn cms_verify(state: &dyn CryptoHost, args: VerifyArgs) -> HostResult
         .begin(limits, Arc::new(Unattended))
         .map_err(|e| invalid(e.to_string()))?;
     let http = PkiHttp::of(state);
-    let validated = validation::validate_cms(
+    let validated = validation::validate_cms_as_modules_do(
         &args.cms,
         data,
         &ValidationContext {

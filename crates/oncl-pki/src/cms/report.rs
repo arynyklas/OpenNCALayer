@@ -101,7 +101,9 @@ pub struct Report {
 }
 
 /// The facts of the signers of a DER or BER `ContentInfo{SignedData}` over its
-/// encapsulated content, or over `data` when it has none.
+/// encapsulated content, or over `data` when it has none. As in the original's modules,
+/// `data` beside encapsulated content is ignored: [`Report::content`] is what was verified.
+/// [`super::verify`] refuses the two together.
 ///
 /// # Errors
 ///
@@ -138,20 +140,24 @@ pub(crate) struct PreparedCms<'a> {
     digests: ContentDigests<'a>,
 }
 impl<'a> PreparedCms<'a> {
+    /// `own_content_first`: ignore `detached` beside encapsulated content, not refuse it.
     pub(crate) fn from_content(
         encoded: &'a [u8],
         detached: Option<&'a [u8]>,
+        own_content_first: bool,
     ) -> Result<Self, CmsError> {
         let info = ContentInfo::from_der(encoded)?;
         let data: SignedData<'_> = info.content.decode_as()?;
+        let own = data
+            .encap_content_info
+            .e_content
+            .map(|content| content.as_bytes());
+        if !own_content_first {
+            super::verify::refuse_second_content(own.is_some(), detached.is_some())?;
+        }
         Ok(Self {
             encoded,
-            digests: ContentDigests::new(
-                data.encap_content_info
-                    .e_content
-                    .map(|content| content.as_bytes())
-                    .or(detached),
-            ),
+            digests: ContentDigests::new(own.or(detached)),
         })
     }
     pub(crate) fn from_digests(

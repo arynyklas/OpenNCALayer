@@ -126,6 +126,22 @@ fn report(services: &HostServices, args: &VerifyArgs) -> HostResult<VerifyReport
     run(services, &[(Import::CmsVerify, abi::encode(args))])
 }
 
+/// The original's modules verify a CMS over its own content and ignore the data given beside
+/// it (`CMSUtil.verifyCMS`, K2's `verify`). The report carries that content, so a module can
+/// tell.
+#[test]
+fn cms_verify_prefers_the_content_of_the_cms_as_the_original_does() {
+    let services = services(responder(), &[]);
+    let mut args = verify_args(cades("user-rsa-sign"), Revocation::None);
+    args.data = Some(Bytes::from(b"another document".to_vec()));
+    let r = report(&services, &args).unwrap();
+    assert_eq!(
+        r.content.as_deref().map(|c| c.as_slice()),
+        Some(&b"verify me"[..])
+    );
+    assert_eq!(r.signers[0].signature, Check::Ok);
+}
+
 #[test]
 fn cms_verify_through_abi() {
     let cms = cades("inter-revoked-gost2015-sign");
