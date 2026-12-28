@@ -407,6 +407,28 @@ pub fn validate_cms(
     ctx: &ValidationContext<'_>,
     resources: &ResourceScope,
 ) -> Result<ValidationReport, ValidationError> {
+    validate_bounded_cms(input, detached, false, ctx, resources)
+}
+
+/// [`validate_cms`] for the modules that repeat the original NCALayer, which ignores `data`
+/// beside encapsulated content. The verdict is then not about `data`: only for a caller that
+/// also reports which content was verified ([`cms::Report::content`]).
+pub fn validate_cms_as_modules_do(
+    input: &[u8],
+    data: Option<&[u8]>,
+    ctx: &ValidationContext<'_>,
+    resources: &ResourceScope,
+) -> Result<ValidationReport, ValidationError> {
+    validate_bounded_cms(input, data, true, ctx, resources)
+}
+
+fn validate_bounded_cms(
+    input: &[u8],
+    detached: Option<&[u8]>,
+    own_content_first: bool,
+    ctx: &ValidationContext<'_>,
+    resources: &ResourceScope,
+) -> Result<ValidationReport, ValidationError> {
     resources.checkpoint()?;
     // Preserve the existing bounded decoder scratch allowance at the PKI seam
     // itself; it no longer stands in for evidence or retained result capacity.
@@ -419,7 +441,8 @@ pub fn validate_cms(
         .ok_or(ProcessingError::MemoryLimit)?;
     let _parser = resources.reserve_memory(parser_bytes)?;
     let normalized = crate::ber::to_der(input).map_err(cms::CmsError::from)?;
-    let prepared = cms::report::PreparedCms::from_content(&normalized, detached)?;
+    let prepared =
+        cms::report::PreparedCms::from_content(&normalized, detached, own_content_first)?;
     validate_prepared_cms(&prepared, ctx, resources)
 }
 

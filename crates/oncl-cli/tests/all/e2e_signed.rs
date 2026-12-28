@@ -427,3 +427,45 @@ fn jws_add_appends_a_second_strict_signature_and_both_verify_valid() {
     assert_eq!(run(&bad, b"").status.code(), Some(1));
     assert!(!rejected.exists());
 }
+
+/// `verify --detached` asks about that file. A signature that carries its own document is
+/// refused with it, the same bytes or not: never the exit code of a valid signature.
+#[test]
+fn verify_detached_refuses_a_signature_with_its_own_document() {
+    let w = world();
+    let (signed, other) = (w.dir.path().join("signed.txt"), w.dir.path().join("other"));
+    std::fs::write(&signed, b"signed document").unwrap();
+    std::fs::write(&other, b"another document").unwrap();
+    let signature = w.dir.path().join("attached.der");
+    let mut args = vec![
+        "sign",
+        "--profile",
+        "cms",
+        "--input",
+        path(&signed),
+        "--output",
+        path(&signature),
+    ];
+    args.extend(private(&w, &w.rsa_key));
+    args.extend(trust(&w));
+    let result = run(&args, b"");
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    let verify = |detached: Option<&Path>| {
+        let mut args = vec!["verify", "--profile", "cms", "--input", path(&signature)];
+        if let Some(file) = detached {
+            args.extend(["--detached", path(file)]);
+        }
+        args.extend(trust(&w));
+        run(&args, b"")
+    };
+    let own = verify(None);
+    assert_eq!(own.status.code(), Some(0), "{own:?}");
+    for file in [&signed, &other] {
+        let refused = verify(Some(file));
+        assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+        assert!(
+            String::from_utf8_lossy(&refused.stderr).contains("InvalidInput"),
+            "{refused:?}"
+        );
+    }
+}

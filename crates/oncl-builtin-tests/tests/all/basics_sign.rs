@@ -216,7 +216,7 @@ fn cms_content_detached_and_digested() {
         let der = pem_to_der(pem.as_str().unwrap());
         let signers = verify(&der, None).unwrap();
         assert_eq!(signers[0].sig_alg, SigAlg::RsaSha256);
-        assert_eq!(verify(&der, Some(content)).unwrap().len(), 1);
+        assert_eq!(oncl_pki::cms::content(&der).unwrap().unwrap(), content);
     }
 }
 

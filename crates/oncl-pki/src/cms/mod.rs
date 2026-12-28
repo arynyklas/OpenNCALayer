@@ -153,7 +153,7 @@ pub enum CmsError {
     /// The key cannot be used with the algorithm.
     #[error("key: {0}")]
     Key(KeyError),
-    /// The signature asked for cannot be made: why.
+    /// What was asked for cannot be done with these inputs: why.
     #[error("{0}")]
     Constraint(String),
 }

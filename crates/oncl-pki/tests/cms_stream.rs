@@ -17,7 +17,8 @@ use oncl_pki::resource::{
     SharedBudget,
 };
 use oncl_pki::validation::{
-    CheckStatus, TimeBasis, ValidationContext, ValidationPolicy, ValidationReason, Verdict,
+    CheckStatus, TimeBasis, ValidationContext, ValidationError, ValidationPolicy, ValidationReason,
+    Verdict,
 };
 use oncl_testkit::{read, synthetic, synthetic_cert};
 use sha2::{Digest, Sha256};
@@ -1082,16 +1083,49 @@ fn definite_constructed_octets_and_empty_attached_content_are_real_content() {
     assert!(output.is_empty());
 }
 
+/// Whoever names the document asks about that document. A CMS with its own content answers
+/// about its own, so the two together are refused, the same bytes or not, and the document
+/// is not read.
 #[test]
-fn attached_content_takes_precedence_without_consuming_detached_source() {
+fn a_document_beside_a_cms_with_its_own_content_is_refused() {
     let der = signed("user-rsa-sign", DATA, true, false);
-    let result = verify(
-        Source::sequential(&mut Cursor::new(der), None),
-        Some(Source::sequential(&mut NoRead, None)),
-        &mut scope(ResourceLimits::default()),
-    )
-    .unwrap();
-    assert_eq!(result.signers[0].signature, CheckStatus::Passed);
+    let large = signed("user-rsa-sign", &vec![7; 3 << 20], true, false);
+    for (what, encoded) in [("DER", &der), ("BER", &ber(&der)), ("3 MiB", &large)] {
+        let streamed = verify(
+            Source::sequential(&mut Cursor::new(encoded), None),
+            Some(Source::sequential(&mut NoRead, None)),
+            &mut scope(ResourceLimits::default()),
+        );
+        assert!(
+            matches!(
+                streamed,
+                Err(StreamError::Cms(cms::CmsError::Constraint(_)))
+            ),
+            "{what}: {streamed:?}"
+        );
+    }
+    for encoded in [&der, &ber(&der)] {
+        for document in [DATA, b"another document"] {
+            let bounded = bounded_validation_of(encoded, Some(document));
+            assert!(
+                matches!(
+                    bounded,
+                    Err(ValidationError::Cms(cms::CmsError::Constraint(_)))
+                ),
+                "{bounded:?}"
+            );
+            assert!(matches!(
+                cms::verify(encoded, Some(document)),
+                Err(cms::CmsError::Constraint(_))
+            ));
+        }
+        // Without a document its own content is what is verified.
+        assert_eq!(
+            verify_bytes(encoded).signers[0].signature,
+            CheckStatus::Passed
+        );
+        assert_eq!(cms::verify(encoded, None).unwrap().len(), 1);
+    }
 }
 
 struct InterruptedThenShort<'a> {
@@ -1154,9 +1188,15 @@ fn without_content_type(der: &[u8], index: usize) -> Vec<u8> {
 }
 
 fn bounded_validation(bytes: &[u8]) -> oncl_pki::validation::ValidationReport {
+    bounded_validation_of(bytes, None).unwrap()
+}
+fn bounded_validation_of(
+    bytes: &[u8],
+    document: Option<&[u8]>,
+) -> Result<oncl_pki::validation::ValidationReport, ValidationError> {
     oncl_pki::validation::validate_cms(
         bytes,
-        None,
+        document,
         &ValidationContext {
             policy: ValidationPolicy::OfflineReport,
             now: NOW,
@@ -1166,7 +1206,6 @@ fn bounded_validation(bytes: &[u8]) -> oncl_pki::validation::ValidationReport {
         },
         &scope(ResourceLimits::default()),
     )
-    .unwrap()
 }
 
 #[test]

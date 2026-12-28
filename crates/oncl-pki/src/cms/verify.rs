@@ -33,8 +33,8 @@ pub struct VerifiedSigner {
 }
 
 /// Verifies every signer of a DER or BER `ContentInfo{SignedData}` over its encapsulated
-/// content, or over `detached` when it has none. Certificates are not checked beyond the
-/// signingCertificateV2 hash: no chain, validity or revocation.
+/// content, or over `detached`, which is for a CMS without one. Certificates are not checked
+/// beyond the signingCertificateV2 hash: no chain, validity or revocation.
 ///
 /// Every signer must have signed attributes (with messageDigest), as NCALayer writes them:
 /// a signer without them is refused, which also hashes the content at most once per
@@ -42,7 +42,8 @@ pub struct VerifiedSigner {
 ///
 /// # Errors
 ///
-/// [`CmsError::NoEncapsulatedData`] without content; [`CmsError::Malformed`] for invalid
+/// [`CmsError::NoEncapsulatedData`] without content; [`CmsError::Constraint`] for `detached`
+/// beside encapsulated content; [`CmsError::Malformed`] for invalid
 /// encodings, a signer without signed attributes, missing messageDigest, or a repeated
 /// contentType, messageDigest, signingTime or signingCertificateV2 attribute; for the first
 /// failing signer:
@@ -60,11 +61,9 @@ pub fn verify(cms: &[u8], detached: Option<&[u8]>) -> Result<Vec<VerifiedSigner>
     }
     let signed_data: SignedData<'_> = content_info.content.decode_as()?;
     let encap = signed_data.encap_content_info;
-    let content = match (encap.e_content, detached) {
-        (Some(content), _) => content.as_bytes(),
-        (None, Some(detached)) => detached,
-        (None, None) => return Err(CmsError::NoEncapsulatedData),
-    };
+    let own = encap.e_content.map(|content| content.as_bytes());
+    refuse_second_content(own.is_some(), detached.is_some())?;
+    let content = own.or(detached).ok_or(CmsError::NoEncapsulatedData)?;
     let certs = certificates(&signed_data)?;
     let signers = signed_data.signer_infos.tlvs()?;
     if signers.is_empty() {
@@ -84,6 +83,17 @@ pub fn verify(cms: &[u8], detached: Option<&[u8]>) -> Result<Vec<VerifiedSigner>
             signer.verify(&certs)
         })
         .collect()
+}
+
+/// Refuses a detached content for a CMS with its own. The caller asks about the content it
+/// gives; a verdict about the other one would answer a question that was not asked.
+pub(super) fn refuse_second_content(own: bool, detached: bool) -> Result<(), CmsError> {
+    if own && detached {
+        return Err(CmsError::Constraint(
+            "a CMS with its own content does not accept a detached one".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// The certificates of a `SignedData` with their DER; other `CertificateChoices`

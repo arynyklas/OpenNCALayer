@@ -629,34 +629,37 @@ fn wasm_verification_never_promotes_guest_chain_to_trusted_roots() {
     )
     .unwrap();
     let methods = [Import::CmsVerify];
-    let args = abi::VerifyArgs {
-        cms: cms.into(),
-        data: None,
-        at: abi::VerifyAt::SigningTime,
-        chain: Some(vec![oncl_testkit::synthetic_cert("root-rsa").into()]),
-        revocation: abi::Revocation::None,
-        first_signer_only: false,
-        require_key_usage: vec![],
-    };
-    let (engine, guard, provider) =
-        engine(&[(Import::CmsVerify, abi::encode(&args))], &[], &methods);
-    let mut ctx = engine
-        .begin(
-            oncl_core::ExecutionGrant::new([oncl_core::Action::Validate])
-                .with_plugins([permission(&methods, &[])]),
-            oncl_core::OperationPolicy::strict_online(),
-            std::sync::Arc::new(Control),
-        )
-        .unwrap();
-    let caller = caller();
-    let result = engine
-        .plugin_call(&call("{}"), &PluginBindings::new(&caller, &[]), &mut ctx)
-        .unwrap();
-    let report: abi::VerifyReport = decoded(result.response());
-    assert_eq!(report.signers[0].signature, abi::Check::Ok);
-    assert!(matches!(report.signers[0].path, abi::Check::Fail(_)));
-    assert_eq!(guard.applied.load(Ordering::SeqCst), 0);
-    assert_eq!(provider.opens.load(Ordering::SeqCst), 0);
+    // The data beside a CMS with its own content is ignored, as the original's modules do.
+    for data in [None, Some(b"another document".to_vec().into())] {
+        let args = abi::VerifyArgs {
+            cms: cms.clone().into(),
+            data,
+            at: abi::VerifyAt::SigningTime,
+            chain: Some(vec![oncl_testkit::synthetic_cert("root-rsa").into()]),
+            revocation: abi::Revocation::None,
+            first_signer_only: false,
+            require_key_usage: vec![],
+        };
+        let (engine, guard, provider) =
+            engine(&[(Import::CmsVerify, abi::encode(&args))], &[], &methods);
+        let mut ctx = engine
+            .begin(
+                oncl_core::ExecutionGrant::new([oncl_core::Action::Validate])
+                    .with_plugins([permission(&methods, &[])]),
+                oncl_core::OperationPolicy::strict_online(),
+                std::sync::Arc::new(Control),
+            )
+            .unwrap();
+        let caller = caller();
+        let result = engine
+            .plugin_call(&call("{}"), &PluginBindings::new(&caller, &[]), &mut ctx)
+            .unwrap();
+        let report: abi::VerifyReport = decoded(result.response());
+        assert_eq!(report.signers[0].signature, abi::Check::Ok);
+        assert!(matches!(report.signers[0].path, abi::Check::Fail(_)));
+        assert_eq!(guard.applied.load(Ordering::SeqCst), 0);
+        assert_eq!(provider.opens.load(Ordering::SeqCst), 0);
+    }
 }
 
 #[test]

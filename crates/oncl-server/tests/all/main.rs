@@ -19,6 +19,7 @@ mod audit;
 mod concurrency;
 mod connection_abort_process;
 mod default_limits;
+mod detached_document;
 mod example_config;
 mod executor_ownership;
 mod http_operations_process;

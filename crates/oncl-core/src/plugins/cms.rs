@@ -284,7 +284,7 @@ impl Backend<'_, '_> {
             &host.network,
             &self.ctx.scope,
         );
-        let result = validation::validate_cms(
+        let result = validation::validate_cms_as_modules_do(
             existing,
             detached,
             &ValidationContext {
@@ -334,7 +334,7 @@ impl Backend<'_, '_> {
             &host.network,
             &self.ctx.scope,
         );
-        let report = validation::validate_cms(
+        let report = validation::validate_cms_as_modules_do(
             &args.cms,
             args.data.as_deref().map(|b| b.as_ref()),
             &ValidationContext {

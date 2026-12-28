@@ -54,7 +54,7 @@ fn baseline_preserves_real_signature_and_content() {
     .unwrap();
     let signers = oncl_pki::cms::verify(&output, None).unwrap();
     assert_eq!(signers.len(), 1);
-    assert!(oncl_pki::cms::verify(&output, Some(b"irrelevant detached override")).is_ok());
+    assert!(oncl_pki::cms::verify(&output, Some(b"another document")).is_err());
     let mut altered = output.clone();
     let position = altered
         .windows(25)
