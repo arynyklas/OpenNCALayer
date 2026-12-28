@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "channel": "beta",
-  "seq": 17,
-  "generated": "2026-12-18T13:29:18Z",
-  "expires": "2027-01-17T13:29:18Z",
+  "seq": 18,
+  "generated": "2026-12-28T12:46:45Z",
+  "expires": "2027-01-27T12:46:45Z",
   "core": [
     {
       "version": "0.1.0-alpha.7",
@@ -1009,17 +1009,103 @@
       "rollout": 100,
       "revoked": false,
       "notes_url": "https://github.com/arynyklas/OpenNCALayer/releases/tag/v0.1.4-beta.1"
+    },
+    {
+      "version": "0.1.4",
+      "flavors": {
+        "linux-x64": {
+          "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-linux-x64-full.nupkg",
+          "sha256": "1724faa009483a55734c5eba88814932f81dc4671c25506d6b98fb4659316d08",
+          "size": 34628133,
+          "contents_sha256": "fd3362f06b834121d1a40508dbac042579ec6cd3d132be6e42e7ea5fe7a862e2",
+          "delta_from": {
+            "0.1.3": {
+              "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-linux-x64-delta.nupkg",
+              "sha256": "78e9083cb506ef04d243d007ae10f306fe9c125b76580039db73a954f293fc20",
+              "size": 28719069
+            }
+          }
+        },
+        "osx": {
+          "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-osx-full.nupkg",
+          "sha256": "2cdbdaaa791c337d945bbf861c995c47b6b3cd216d90a7436e6a6199fe50761d",
+          "size": 51001758,
+          "contents_sha256": "271c2a7634690a6016112fe44a456b2ce6e223839513177f7aa8948b2bff1de1",
+          "delta_from": {
+            "0.1.3": {
+              "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-osx-delta.nupkg",
+              "sha256": "05861ede178aaef8e35bd6583e1f82980df7f681390e8759e71f97283b3e3119",
+              "size": 18321740
+            }
+          }
+        },
+        "win-x64": {
+          "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win-x64-full.nupkg",
+          "sha256": "b1f8df6900780e56565753f1093fcd08fb75dfae60ac2bba267265ce652505d9",
+          "size": 24997703,
+          "contents_sha256": "c9e5d6ab4bd8d2ec5536425815855665e20faf6525659d6d71d6e55201a84ca4",
+          "delta_from": {
+            "0.1.3": {
+              "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win-x64-delta.nupkg",
+              "sha256": "bc208ca96d6d689120a5bed7fd4ba5b4caf11bc9d62c8c1410a8a124958b7d73",
+              "size": 9337498
+            }
+          }
+        },
+        "win-x86": {
+          "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win-x86-full.nupkg",
+          "sha256": "0c8bbc036716f5155cf24caa005272d151154285951df3459536a528d56e26d9",
+          "size": 22505982,
+          "contents_sha256": "ac2c413653ca45e1ecd4842ae4b6c456fbc48d9264f3a971d6627807691bc664",
+          "delta_from": {
+            "0.1.3": {
+              "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win-x86-delta.nupkg",
+              "sha256": "ba4b49bb3f686261a3ac417a598aea6b1432445ac79c131f8a63a04f202b460f",
+              "size": 7520406
+            }
+          }
+        },
+        "win7-x64": {
+          "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win7-x64-full.nupkg",
+          "sha256": "6174c62e36825ca03d5b4cbfa3faf732f6696ebbe25f69de09be78b217653372",
+          "size": 25100786,
+          "contents_sha256": "2f46d078887fc8e71699701f8ffe219f27cd24ec19cae975700f1805086a0a99",
+          "delta_from": {
+            "0.1.3": {
+              "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win7-x64-delta.nupkg",
+              "sha256": "aac205c6600b3a047fc87b311f13aab36021c2d96323a8e49cf33f3ec06af572",
+              "size": 9304347
+            }
+          }
+        },
+        "win7-x86": {
+          "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win7-x86-full.nupkg",
+          "sha256": "e2cd9fa6180bc7568db4389db7610da808b9393c061d78dcb6ccc3ce21b64341",
+          "size": 22606799,
+          "contents_sha256": "24394cf3d1c79bc5cee6533efe0d983a86ed0c1bdda4fee1cf8341448da6b187",
+          "delta_from": {
+            "0.1.3": {
+              "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/OpenNCALayer-0.1.4-win7-x86-delta.nupkg",
+              "sha256": "7eca7e8ececa7c090179c8ebe77b7a13f44e923db6f959c705ceec9a73b2186e",
+              "size": 7686032
+            }
+          }
+        }
+      },
+      "rollout": 100,
+      "revoked": false,
+      "notes_url": "https://github.com/arynyklas/OpenNCALayer/releases/tag/v0.1.4"
     }
   ],
   "extension": {
-    "version": "0.1.4-beta.1",
+    "version": "0.1.4",
     "chromium_zip": {
-      "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4-beta.1/openncalayer-chromium-0.1.4-beta.1.zip",
-      "sha256": "badd2f81a0206f587db93e4b4783ac35c3e162623d317a5ec55989a6aec3a837"
+      "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/openncalayer-chromium-0.1.4.zip",
+      "sha256": "ab6354cac0b84304bbe39fc255697bbe5474dab7be2d4c00123ca611a8a24944"
     },
     "firefox_xpi": {
-      "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4-beta.1/openncalayer-firefox-0.1.4-beta.1.xpi",
-      "sha256": "737a9bfed7607c66903c275f88b8b5c4304a33c1891ba8b3b89ea650f9b382c3"
+      "url": "https://github.com/arynyklas/OpenNCALayer/releases/download/v0.1.4/openncalayer-firefox-0.1.4.xpi",
+      "sha256": "f2aa800d1a9601c60903a0201f8ec2c897765cf27d48992133f7b187cb16f7b5"
     }
   },
   "plugins": [
