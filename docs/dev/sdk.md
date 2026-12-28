@@ -10,10 +10,10 @@ SDK в crates.io не публикуется и публиковаться не 
 
 ```toml
 [dependencies]
-oncl-core = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.3", features = ["full"] }
+oncl-core = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.4", features = ["full"] }
 ```
 
-`Cargo.lock` закрепляет коммит тега (`source = "git+https://github.com/arynyklas/OpenNCALayer?tag=v0.1.3#<коммит>"`). Крейты SDK наследуют поля из `[workspace]` корневого `Cargo.toml` репозитория, Cargo читает его из того же коммита. `cargo fetch` клонирует репозиторий целиком (на `v0.1.2` около 43 МБ в `$CARGO_HOME/git`), после этого сборка работает офлайн (`--offline`, `--frozen`). Из рабочей копии на проверенном теге можно подключить и по path:
+`Cargo.lock` закрепляет коммит тега (`source = "git+https://github.com/arynyklas/OpenNCALayer?tag=v0.1.4#<коммит>"`). Крейты SDK наследуют поля из `[workspace]` корневого `Cargo.toml` репозитория, Cargo читает его из того же коммита. `cargo fetch` клонирует репозиторий целиком (на `v0.1.2` около 43 МБ в `$CARGO_HOME/git`), после этого сборка работает офлайн (`--offline`, `--frozen`). Из рабочей копии на проверенном теге можно подключить и по path:
 
 ```toml
 [dependencies]
@@ -241,9 +241,9 @@ Core выполняет три шага в указанном порядке (`d
 
 - Версия общая для всех крейтов SDK и приложений (`[workspace.package]`). У плагинов свои версии.
 - До 1.0 (`0.1.0-alpha.N`) любая альфа может ломать публичный API любого крейта SDK. Каждая поломка требует повышения версии и заметки о миграции ниже. Внутренние модули не становятся стабильным контрактом только потому, что они `pub` внутри workspace.
-- Версия SDK в момент изменения равна следующей невыпущенной версии; её берут из тегов и манифестов, а не угадывают. Версия `[workspace.package]` в этом дереве — `0.1.4-beta.1`; предыдущий
-  выпущенный тег — `v0.1.3`.
-  При повышении меняются вместе: `[workspace.package] version`, закрепления `=<версия>` цепочки SDK в `[workspace.dependencies]` (нужны для `cargo package`), четыре встроенных `plugin.toml` (`version`, `min_core`), lock-файлы (`Cargo.lock`, `plugins/Cargo.lock`, `crates/oncl-pdk/example/Cargo.lock`) и строка статуса в README, если в ней указан выпуск. Закрепление, расходящееся с версией workspace, делает весь workspace неразрешимым (`failed to select a version for the requirement oncl-gost = "=0.1.4-beta.1"`), так что забытое закрепление в выпуск не попадёт.
+- Версия SDK в момент изменения равна следующей невыпущенной версии; её берут из тегов и манифестов, а не угадывают. Версия `[workspace.package]` в этом дереве — `0.1.4`; предыдущий
+  выпущенный тег — `v0.1.4-beta.1`.
+  При повышении меняются вместе: `[workspace.package] version`, закрепления `=<версия>` цепочки SDK в `[workspace.dependencies]` (нужны для `cargo package`), четыре встроенных `plugin.toml` (`version`, `min_core`), lock-файлы (`Cargo.lock`, `plugins/Cargo.lock`, `crates/oncl-pdk/example/Cargo.lock`) и строка статуса в README, если в ней указан выпуск. Закрепление, расходящееся с версией workspace, делает весь workspace неразрешимым (`failed to select a version for the requirement oncl-gost = "=0.1.4"`), так что забытое закрепление в выпуск не попадёт.
 
 Заметки о миграции:
 
@@ -264,6 +264,7 @@ Core выполняет три шага в указанном порядке (`d
 | 0.1.3-beta.2 → 0.1.3-beta.3 | Несовместимо меняется публичный API `oncl-pdk`: `guest::data::sign_xml` принимает новый `abi::DataSignXmlArgs` вместо `SignXmlArgs` — те же `handle`, `xml`, `element`, `parent` и необязательное поле `output: Option<XmlOutput>` с формой подписанного документа. Вызов исправляется заменой типа аргумента и `output: None`, при котором документ пишется как раньше. Импорт `data_sign_xml` принимает и прежнюю кодировку `SignXmlArgs`, так что собранные модули не ломаются. У остальных крейтов SDK меняется только номер версии. |
 | 0.1.3-beta.3 → 0.1.3 | Публичный API крейтов SDK не меняется: `0.1.3` собирается из коммита `0.1.3-beta.3`. |
 | 0.1.3 → 0.1.4-beta.1 | Несовместимо меняется публичный API `oncl-flows` (поля `recent_key_stores` и `remove_recent` у `StoragePrompt`), `oncl-xml` (поле `multi_signable` у `XmlSignProfile`) и `oncl-pdk` (вариант `abi::Import::DataSignAdes`, `Import::ALL` теперь 72 элемента). Добавлены `RecentKeyStore`, `RecentKeyStoreRemover`, `MAX_RECENT_KEYSTORES` и методы по умолчанию у `RecentPathStore` в `oncl-flows`, `PdfSignProfile::{reason, signer_name, with_reason, with_signer_name}` и `ades::all_signature_cms` в `oncl-pdf`, `XmlSignProfile::with_multi_signable` в `oncl-xml`, типы и функция `data::sign_ades` в `oncl-pdk`. `oncl-plugin` теперь зависит от `oncl-pdf`. См. «Переход с 0.1.3 на 0.1.4». |
+| 0.1.4-beta.1 → 0.1.4 | Исправление безопасности при проверке отсоединённых подписей CMS (`oncl-pki`, `oncl-core`): `oncl_pki::cms::verify`, `oncl_pki::cms::stream::verify` и `oncl_pki::validation::validate_cms` (а также `Engine::verify`, `Engine::validate_cms` и пакетная проверка в `oncl-core`) теперь отклоняют отсоединённый документ рядом с CMS, у которой уже есть встроенное содержимое (`CmsError::Constraint` / `ErrorCode::InvalidInput`), даже когда байты совпадают. В `oncl-pki` добавлена функция `validation::validate_cms_as_modules_do` для поведения модулей оригинального NCALayer (игнорирует внешний документ при наличии встроенного; использовать только с отчётом `cms::Report::content`). Сигнатуры публичного API не ломаются; см. «Переход с 0.1.3 на 0.1.4». |
 
 ### Переход с 0.1.1 на 0.1.2
 
@@ -336,7 +337,7 @@ Core выполняет три шага в указанном порядке (`d
 
 ### Переход с 0.1.3 на 0.1.4
 
-Сравнение с `v0.1.3`. Несовместимо меняется публичный API `oncl-flows`, `oncl-xml` и `oncl-pdk`; в `oncl-pdf` добавлены новые поля и функции; `oncl-plugin` теперь зависит от `oncl-pdf`. У остальных крейтов SDK меняется только номер версии.
+Сравнение с `v0.1.3`. Несовместимо меняется публичный API `oncl-flows`, `oncl-xml` и `oncl-pdk`; в `oncl-pdf` и `oncl-pki` добавлены новые функции и поля; в `oncl-pki` и `oncl-core` изменено поведение проверки отсоединённых подписей CMS; `oncl-plugin` теперь зависит от `oncl-pdf`. У остальных крейтов SDK меняется только номер версии.
 
 Что перестанет собираться и как это исправить:
 
@@ -344,10 +345,15 @@ Core выполняет три шага в указанном порядке (`d
 - `oncl-xml`: у `XmlSignProfile` появилось публичное поле `multi_signable: bool` (по умолчанию `false`). В литералах `XmlSignProfile` без `..XmlSignProfile::default()` добавьте `multi_signable: false`.
 - `oncl-pdk`: у `abi::Import` появился вариант `DataSignAdes` (импорт `data_sign_ades`, право `Capability::Builtin`, `since() == 0.1.4-beta.1`), а `Import::ALL` теперь содержит 72 элемента вместо 71. В исчерпывающем `match` по `Import` добавьте ветку для `Import::DataSignAdes`.
 
+Что меняется в поведении:
+
+- `oncl-pki`, `oncl-core`: `oncl_pki::cms::verify`, `oncl_pki::cms::stream::verify` и `oncl_pki::validation::validate_cms` (а также `Engine::verify`, `Engine::validate_cms` и пакетная проверка в `oncl-core`) отклоняют переданный отдельно документ, если в CMS уже есть встроенное содержимое (`eContent`), возвращая `CmsError::Constraint` (`ErrorCode::InvalidInput` в `oncl-core`), даже если байты обоих документов совпадают. Раньше внешний документ в этом случае игнорировался, и вердикт относился ко встроенному содержимому. Чтобы проверить CMS со встроенным документом, не передавайте отсоединённый источник.
+
 Что добавлено:
 
 - `oncl-flows`: тип `RecentKeyStore` (путь к файлу, вид хранилища и для `PKCS12` необязательные публичные сведения сертификата — CN, организация и срок действия; конструкторы `from_path`, `from_opened`, `from_cert_info`, проверки `is_supported` и `has_details`), тип `RecentKeyStoreRemover` и константа `MAX_RECENT_KEYSTORES` (5); у трейта `RecentPathStore` методы по умолчанию `load_recent`, `save_recent` и `remove_recent` (существующие реализации продолжают собираться без изменений: `load_recent` оборачивает `load` в запись `PKCS12`, `save_recent` вызывает `save`, а `remove_recent` ничего не делает).
 - `oncl-pdf`: необязательные поля `reason: Option<String>` и `signer_name: Option<String>` и методы `PdfSignProfile::with_reason` и `PdfSignProfile::with_signer_name` для записи `/Reason` и `/Name` в словарь подписи (литералы не затронуты: у структуры уже есть приватные поля); функция `oncl_pdf::ades::all_signature_cms` для извлечения DER CMS всех подписей документа; при подписи PAdES уровней B и T (`oncl_pdf::ades::sign`, в том числе в режиме добавления `PdfSignMode::Add`) с `ValidationPolicy::OfflineReport` внутренняя пред- и постпроверка допускает отсутствие статуса отзыва (отдельная проверка `verify_source` по-прежнему возвращает `Verdict::Indeterminate`).
+- `oncl-pki`: функция `oncl_pki::validation::validate_cms_as_modules_do` — вариант `validate_cms` с поведением модулей оригинального NCALayer, который игнорирует внешний документ рядом со встроенным `eContent` (использовать только в вызывающем коде, который одновременно сообщает проверенное содержимое через `cms::Report::content`).
 - `oncl-xml`: метод `XmlSignProfile::with_multi_signable` для последовательной множественной подписи всего документа (трансформация XPath `not(ancestor-or-self::ds:Signature)`).
 - `oncl-pdk`: в `abi` добавлены `AdesFormat`, `AdesLevel`, `AdesPlacement`, `DataSignAdesArgs`, 17 констант `cause::ADES_*` и массив `cause::ADES` (также включены в `cause::ALL`); на `wasm32` в модуле `data` добавлены `data::sign_ades` и реэкспорты этих типов.
 - `oncl-plugin`: добавлена зависимость от `oncl-pdf` (для встроенного импорта `data_sign_ades`), поэтому feature `plugins` крейта `oncl-core` теперь включает в граф зависимостей крейт `oncl-pdf`.

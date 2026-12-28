@@ -10,7 +10,7 @@ SDK в crates.io не публикуется. Подключайте его по
 
 ```toml
 [dependencies]
-oncl-core = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.3", features = ["full"] }
+oncl-core = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.4", features = ["full"] }
 ```
 
 Без features получается минимальный SDK: CMS/CAdES, хеширование, PKI-валидация, файлы ключей и пакеты операций. Есть также `tokens`, `xml`, `pdf`, `jose`, `plugins` и `full` (всё сразу). Ни одна из них не тянет Slint, desktop, механизм обновления, сервер или асинхронный рантайм; это проверяет `cargo xtask sdk closure`.
