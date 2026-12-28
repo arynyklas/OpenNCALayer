@@ -14,6 +14,9 @@ ignore = [
     { id = "RUSTSEC-2026-0441", reason = "pin-utils: transitive via spin_on (i-slint-renderer-skia, slint-build, slint-macros), unmaintained only, no safe upgrade available" },
     # Unmaintained (no vulnerability) in Slint's core; no direct use here.
     { id = "RUSTSEC-2026-0543", reason = "chrono: transitive via i-slint-core (slint), unmaintained only, no slint release without it" },
+    # Vulnerability in zbus <6.9.0 (DoS via unknown D-Bus header field/flag): pinned to zbus 5 by
+    # transitive Linux desktop UI crates with no zbus 6 upgrade available yet.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 is Linux desktop-only on the user's own session D-Bus (ksni tray, oncl-ui desktop notifications via Connection::session(), Slint/accesskit_unix/atspi AT-SPI, Slint XDG portal settings); absent from the SDK, oncl-cli, oncl-server, Windows, and macOS, and never connects to the system bus. Pinned to zbus 5 by ksni 0.3, atspi 0.29, accesskit_unix 0.22, and i-slint-backend-winit 1.18 with no non-breaking upgrade path to zbus >=6.9.0 yet." },
 ]
 
 [licenses]

@@ -17,8 +17,8 @@ crates.io не публикуются, поэтому подключайте и�
 
 ```toml
 [dependencies]
-oncl-core = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.3", features = ["full"] }
-oncl-pki = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.3" }
+oncl-core = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.4", features = ["full"] }
+oncl-pki = { git = "https://github.com/arynyklas/OpenNCALayer", tag = "v0.1.4" }
 ```
 
 или по path, из рабочей копии репозитория на проверенном вами теге:
