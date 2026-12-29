@@ -745,12 +745,84 @@ pub struct Checked {
     pub base_seq: Option<u64>,
     /// Core versions that the base branch's index lacks.
     pub new_versions: Vec<Version>,
+    /// The effective expiry deadline (`min(generated + MAX_AGE, expires)`).
+    pub expires: OffsetDateTime,
 }
 
-/// Reads the index `bytes` of `channel`: at most [`MAX_INDEX_LEN`] bytes, valid
-/// ([`Index::from_json`]), of `channel`, and at `now` before its `expires` and less than
-/// [`MAX_AGE`] after its `generated`.
-fn read_valid(bytes: &[u8], channel: Channel, now: OffsetDateTime) -> anyhow::Result<Index> {
+/// Converts a whole number of days to a [`time::Duration`] without overflowing `i64`.
+fn duration_from_days(days: u64) -> Option<time::Duration> {
+    const SECS_PER_DAY: i64 = 86_400;
+    let days_i64 = i64::try_from(days).ok()?;
+    let secs = days_i64.checked_mul(SECS_PER_DAY)?;
+    Some(time::Duration::seconds(secs))
+}
+
+/// Formats a positive remaining duration concisely for operator diagnostics.
+pub fn format_remaining(remaining: time::Duration) -> String {
+    let total_secs = remaining.whole_seconds().max(0);
+    let days = total_secs / 86_400;
+    let hours = (total_secs % 86_400) / 3_600;
+    let mins = (total_secs % 3_600) / 60;
+    if days > 0 {
+        format!("{days}d {hours}h")
+    } else if hours > 0 {
+        format!("{hours}h {mins}m")
+    } else if mins > 0 {
+        format!("{mins}m")
+    } else {
+        "<1m".to_owned()
+    }
+}
+
+/// The effective expiry of `index`: the earlier of `generated + MAX_AGE` and `expires`.
+fn effective_deadline(index: &Index) -> OffsetDateTime {
+    match index.generated.checked_add(MAX_AGE) {
+        Some(aged) => aged.min(index.expires),
+        None => index.expires,
+    }
+}
+
+/// Checks that `index` of `channel` is not expired at `now` and, when `min_days` is set,
+/// has at least `min_days` full days of validity left. Returns the effective deadline.
+fn check_expiry(
+    channel: Channel,
+    index: &Index,
+    now: OffsetDateTime,
+    min_days: Option<u64>,
+) -> anyhow::Result<OffsetDateTime> {
+    let deadline = effective_deadline(index);
+    let when = crate::tuf::show_time(deadline);
+    let hint = format!(
+        "refresh with `cargo xtask index refresh --channel {channel}` and \
+         `cargo xtask tuf update --keys <keys>` (see docs/dev/release.md)"
+    );
+    if now >= deadline {
+        bail!("the {channel} index expired at {when}; {hint}");
+    }
+    if let Some(min_days) = min_days
+        && min_days > 0
+    {
+        let remaining = deadline - now;
+        let too_soon = match duration_from_days(min_days) {
+            Some(required) => remaining < required,
+            // Any duration that overflows `i64` seconds exceeds the entire representable
+            // `OffsetDateTime` span, so `remaining` is strictly smaller than `min_days`.
+            None => true,
+        };
+        if too_soon {
+            let left = format_remaining(remaining);
+            bail!(
+                "the {channel} index expires at {when} (in {left}, less than {min_days} days \
+                 required); {hint}"
+            );
+        }
+    }
+    Ok(deadline)
+}
+
+/// Parses `bytes` as an index of `channel` without checking expiry: at most [`MAX_INDEX_LEN`]
+/// bytes, valid ([`Index::from_json`]), and matching `channel`.
+fn read_structure(bytes: &[u8], channel: Channel) -> anyhow::Result<Index> {
     if bytes.len() as u64 > MAX_INDEX_LEN {
         bail!("the index is larger than {MAX_INDEX_LEN} bytes");
     }
@@ -761,17 +833,34 @@ fn read_valid(bytes: &[u8], channel: Channel, now: OffsetDateTime) -> anyhow::Re
             index.channel
         );
     }
-    let deadline = match index.generated.checked_add(MAX_AGE) {
-        Some(aged) => aged.min(index.expires),
-        None => index.expires,
-    };
-    if now >= deadline {
-        bail!("the index expired at {deadline}");
-    }
     Ok(index)
 }
 
-/// Checks the indexes in `dir`: each is valid at `options.now` ([`read_valid`]) and passes
+/// Reads the index `bytes` of `channel`: at most [`MAX_INDEX_LEN`] bytes, valid
+/// ([`Index::from_json`]), of `channel`, at `now` before its `expires` and less than
+/// [`MAX_AGE`] after its `generated`, and (when `min_days` is given) with at least
+/// `min_days` days of validity left.
+#[cfg(test)]
+fn read_valid_with_min_days(
+    bytes: &[u8],
+    channel: Channel,
+    now: OffsetDateTime,
+    min_days: Option<u64>,
+) -> anyhow::Result<(Index, OffsetDateTime)> {
+    let index = read_structure(bytes, channel)?;
+    let deadline = check_expiry(channel, &index, now, min_days)?;
+    Ok((index, deadline))
+}
+
+/// Reads the index `bytes` of `channel`: at most [`MAX_INDEX_LEN`] bytes, valid
+/// ([`Index::from_json`]), of `channel`, and at `now` before its `expires` and less than
+/// [`MAX_AGE`] after its `generated`.
+#[cfg(test)]
+fn read_valid(bytes: &[u8], channel: Channel, now: OffsetDateTime) -> anyhow::Result<Index> {
+    read_valid_with_min_days(bytes, channel, now, None).map(|(index, _)| index)
+}
+
+/// Checks the indexes in `dir`: each is valid at `options.now` and passes
 /// [`check_asset_urls`]; against `options.base`, a changed index has a greater `seq` and no
 /// index is removed. With `remote`, every asset URL answers `HEAD` with 200, if
 /// `options.vm_smoke` every new `stable` version passed `vm-smoke`, and if `options.conformance`
@@ -788,6 +877,24 @@ pub fn check(
     options: &CheckOptions<'_>,
     remote: Option<&dyn Remote>,
 ) -> anyhow::Result<Vec<Checked>> {
+    check_with_min_days(dir, options, remote, None)
+}
+
+/// Like [`check`], and when `min_days` is `Some(days)`, also fails if any checked channel
+/// index expires in fewer than `days` days from `options.now`.
+///
+/// Expiry and lead-time failures are collected across all present channels before failing so
+/// an operator sees every channel that needs refreshing in one run.
+///
+/// # Errors
+///
+/// A failed structural, URL, expiry/lead-time, `seq`, tag-root, or remote check.
+pub fn check_with_min_days(
+    dir: &Path,
+    options: &CheckOptions<'_>,
+    remote: Option<&dyn Remote>,
+    min_days: Option<u64>,
+) -> anyhow::Result<Vec<Checked>> {
     for (gate, context) in [
         (options.vm_smoke, VM_SMOKE),
         (options.conformance, CONFORMANCE),
@@ -796,27 +903,82 @@ pub fn check(
             bail!("the {context} gate needs the network");
         }
     }
-    let mut checked = Vec::new();
+    struct ParsedChannel {
+        channel: Channel,
+        path: PathBuf,
+        bytes: Vec<u8>,
+        index: Index,
+        base: Option<(Vec<u8>, Index)>,
+        deadline: OffsetDateTime,
+    }
+    let mut parsed = Vec::new();
+    let mut errors = Vec::new();
     for channel in Channel::ALL {
         let path = index_path(dir, channel);
         let base = match options.base {
-            Some(rev) => base_index(dir, rev, channel)?,
+            Some(rev) => match base_index(dir, rev, channel) {
+                Ok(base) => base,
+                Err(err) => {
+                    errors.push(format!("{err:#}"));
+                    continue;
+                }
+            },
             None => None,
         };
         if !path.exists() {
             if base.is_some() {
-                bail!(
+                errors.push(format!(
                     "{} is in {} but removed here",
                     path.display(),
                     options.base.unwrap_or_default()
-                );
+                ));
             }
             continue;
         }
-        let bytes = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-        let index = read_valid(&bytes, channel, options.now)
-            .with_context(|| format!("{} is refused", path.display()))?;
-        check_asset_urls(&index).with_context(|| format!("{} is refused", path.display()))?;
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                errors.push(format!("reading {}: {err}", path.display()));
+                continue;
+            }
+        };
+        let index = match read_structure(&bytes, channel) {
+            Ok(index) => index,
+            Err(err) => {
+                errors.push(format!("{} is refused: {err}", path.display()));
+                continue;
+            }
+        };
+        if let Err(err) = check_asset_urls(&index) {
+            errors.push(format!("{} is refused: {err}", path.display()));
+            continue;
+        }
+        match check_expiry(channel, &index, options.now, min_days) {
+            Ok(deadline) => parsed.push(ParsedChannel {
+                channel,
+                path,
+                bytes,
+                index,
+                base,
+                deadline,
+            }),
+            Err(err) => errors.push(format!("{} is refused: {err}", path.display())),
+        }
+    }
+    if !errors.is_empty() {
+        bail!("{}", errors.join("\n"));
+    }
+
+    let mut checked = Vec::new();
+    for entry in parsed {
+        let ParsedChannel {
+            channel,
+            path,
+            bytes,
+            index,
+            base,
+            deadline,
+        } = entry;
 
         let (base_seq, new_versions) = match &base {
             Some((base_bytes, base_index)) => {
@@ -884,6 +1046,7 @@ pub fn check(
             seq: index.seq,
             base_seq,
             new_versions,
+            expires: deadline,
         });
     }
     if checked.is_empty() && dir.exists() {
@@ -1000,17 +1163,21 @@ pub fn check_tag_root(dir: &Path, version: &Version) -> anyhow::Result<()> {
 mod tests {
     use super::*;
 
-    fn valid(generated: OffsetDateTime, expires: OffsetDateTime) -> Vec<u8> {
+    fn valid_for(channel: Channel, generated: OffsetDateTime, expires: OffsetDateTime) -> Vec<u8> {
         use time::format_description::well_known::Rfc3339;
         serde_json::to_vec_pretty(&serde_json::json!({
             "schema": 1,
-            "channel": "beta",
+            "channel": channel.as_str(),
             "seq": 1,
             "generated": generated.format(&Rfc3339).unwrap(),
             "expires": expires.format(&Rfc3339).unwrap(),
             "core": [],
         }))
         .unwrap()
+    }
+
+    fn valid(generated: OffsetDateTime, expires: OffsetDateTime) -> Vec<u8> {
+        valid_for(Channel::Beta, generated, expires)
     }
 
     #[test]
@@ -1030,5 +1197,200 @@ mod tests {
         read_valid(&bytes, Channel::Beta, generated + time::Duration::days(29)).unwrap();
         let error = read_valid(&bytes, Channel::Beta, generated + MAX_AGE).unwrap_err();
         assert!(error.to_string().contains("expired"), "{error}");
+    }
+
+    #[test]
+    fn min_days_rejects_expiring_and_expired_indexes_with_actionable_hint() {
+        let generated = OffsetDateTime::from_unix_timestamp(1_790_000_000).unwrap();
+        let expires = generated + MAX_AGE;
+        let bytes = valid_for(Channel::Stable, generated, expires);
+
+        // Exactly 7 days left passes `--min-days 7`.
+        let at_exact = expires - time::Duration::days(7);
+        read_valid_with_min_days(&bytes, Channel::Stable, at_exact, Some(7)).unwrap();
+
+        // More than 7 days left passes `--min-days 7`.
+        let healthy = expires - time::Duration::days(10);
+        read_valid_with_min_days(&bytes, Channel::Stable, healthy, Some(7)).unwrap();
+
+        // 1 second under 7 days fails with channel, timestamp, remaining time, and refresh hint.
+        let expiring = expires - time::Duration::days(7) + time::Duration::seconds(1);
+        let err = read_valid_with_min_days(&bytes, Channel::Stable, expiring, Some(7))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("stable"), "{err}");
+        assert!(err.contains(&crate::tuf::show_time(expires)), "{err}");
+        assert!(err.contains("6d 23h"), "{err}");
+        assert!(err.contains("less than 7 days"), "{err}");
+        assert!(
+            err.contains("cargo xtask index refresh --channel stable"),
+            "{err}"
+        );
+        assert!(err.contains("cargo xtask tuf update"), "{err}");
+
+        // Already expired still reports `expired` clearly even when `--min-days` is set.
+        let err = read_valid_with_min_days(&bytes, Channel::Stable, expires, Some(7))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("expired"), "{err}");
+        assert!(err.contains("stable"), "{err}");
+        assert!(
+            err.contains("cargo xtask index refresh --channel stable"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn min_days_zero_matches_expiry_only_and_respects_max_age() {
+        let generated = OffsetDateTime::from_unix_timestamp(1_790_000_000).unwrap();
+        let bytes = valid_for(
+            Channel::Beta,
+            generated,
+            generated + time::Duration::days(90),
+        );
+        let deadline = generated + MAX_AGE;
+
+        // 1 second before MAX_AGE passes with `--min-days 0`.
+        read_valid_with_min_days(
+            &bytes,
+            Channel::Beta,
+            deadline - time::Duration::seconds(1),
+            Some(0),
+        )
+        .unwrap();
+
+        // At MAX_AGE fails with `--min-days 0`.
+        let err = read_valid_with_min_days(&bytes, Channel::Beta, deadline, Some(0))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("expired"), "{err}");
+
+        // `--min-days 7` uses MAX_AGE cap even when `expires` is 90 days away.
+        let err = read_valid_with_min_days(
+            &bytes,
+            Channel::Beta,
+            deadline - time::Duration::days(5),
+            Some(7),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("5d 0h"), "{err}");
+        assert!(err.contains(&crate::tuf::show_time(deadline)), "{err}");
+    }
+
+    #[test]
+    fn huge_min_days_returns_clean_error_without_overflow_or_panic() {
+        let generated = OffsetDateTime::from_unix_timestamp(1_790_000_000).unwrap();
+        let bytes = valid_for(Channel::Stable, generated, generated + MAX_AGE);
+        for huge in [u64::MAX, i64::MAX as u64, (i64::MAX / 86_400) as u64 + 1] {
+            assert_eq!(duration_from_days(huge), None);
+            let err = read_valid_with_min_days(&bytes, Channel::Stable, generated, Some(huge))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(&format!("less than {huge} days")), "{err}");
+            assert!(err.contains("30d 0h"), "{err}");
+        }
+    }
+
+    #[test]
+    fn check_with_min_days_reports_all_expiring_channels_in_one_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let generated = OffsetDateTime::from_unix_timestamp(1_790_000_000).unwrap();
+        let now = generated + time::Duration::days(26);
+        fs::write(
+            dir.path().join("stable.json"),
+            valid_for(Channel::Stable, generated, generated + MAX_AGE),
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("beta.json"),
+            valid_for(Channel::Beta, generated, generated + MAX_AGE),
+        )
+        .unwrap();
+
+        let options = CheckOptions {
+            base: None,
+            vm_smoke: false,
+            conformance: false,
+            now,
+        };
+        let err = check_with_min_days(dir.path(), &options, None, Some(7))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("stable.json"), "{err}");
+        assert!(err.contains("beta.json"), "{err}");
+        assert!(err.contains("4d 0h"), "{err}");
+    }
+
+    #[test]
+    fn check_with_min_days_keeps_stable_expiry_error_when_beta_fails_structure_or_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let generated = OffsetDateTime::from_unix_timestamp(1_790_000_000).unwrap();
+        let now = generated + time::Duration::days(26);
+        let options = CheckOptions {
+            base: None,
+            vm_smoke: false,
+            conformance: false,
+            now,
+        };
+
+        // Case 1: stable.json fails `--min-days 7` while beta.json has invalid JSON.
+        fs::write(
+            dir.path().join("stable.json"),
+            valid_for(Channel::Stable, generated, generated + MAX_AGE),
+        )
+        .unwrap();
+        fs::write(dir.path().join("beta.json"), b"not valid json").unwrap();
+        let err = check_with_min_days(dir.path(), &options, None, Some(7))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("stable.json"), "{err}");
+        assert!(err.contains("4d 0h"), "{err}");
+        assert!(err.contains("beta.json"), "{err}");
+
+        // Case 2: stable.json fails `--min-days 7` while beta.json has a bad asset URL.
+        use time::format_description::well_known::Rfc3339;
+        let bad_beta = serde_json::to_vec_pretty(&serde_json::json!({
+            "schema": 1,
+            "channel": "beta",
+            "seq": 1,
+            "generated": generated.format(&Rfc3339).unwrap(),
+            "expires": (generated + MAX_AGE).format(&Rfc3339).unwrap(),
+            "core": [{
+                "version": "0.2.0",
+                "flavors": {
+                    "win-x64": {
+                        "url": "https://example.invalid/bad.nupkg",
+                        "sha256": "0".repeat(64),
+                        "size": 1
+                    }
+                },
+                "rollout": 100,
+                "revoked": false
+            }]
+        }))
+        .unwrap();
+        fs::write(dir.path().join("beta.json"), bad_beta).unwrap();
+        let err = check_with_min_days(dir.path(), &options, None, Some(7))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("stable.json"), "{err}");
+        assert!(err.contains("less than 7 days"), "{err}");
+        assert!(err.contains("beta.json"), "{err}");
+        assert!(err.contains("the asset of the project's release"), "{err}");
+    }
+
+    #[test]
+    fn format_remaining_covers_days_hours_minutes_and_subminute() {
+        assert_eq!(
+            format_remaining(time::Duration::days(6) + time::Duration::hours(23)),
+            "6d 23h"
+        );
+        assert_eq!(
+            format_remaining(time::Duration::hours(5) + time::Duration::minutes(42)),
+            "5h 42m"
+        );
+        assert_eq!(format_remaining(time::Duration::minutes(12)), "12m");
+        assert_eq!(format_remaining(time::Duration::seconds(30)), "<1m");
     }
 }

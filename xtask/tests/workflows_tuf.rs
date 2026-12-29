@@ -637,6 +637,42 @@ fn check_expiry(text: &str) -> Vec<String> {
             "{EXPIRY}: it does not end with the result of the check"
         ));
     }
+    let steps = doc
+        .get("jobs")
+        .and_then(|j| j.get("expiry"))
+        .and_then(|j| j.get("steps"))
+        .and_then(Value::as_array);
+    let index_step = steps.and_then(|steps| {
+        steps
+            .iter()
+            .find(|s| field(Some(*s), "run").contains("cargo xtask index check "))
+    });
+    match index_step {
+        None => bad.push(format!(
+            "{EXPIRY}: it does not check updates/v1 update-index expiry"
+        )),
+        Some(step) => {
+            let index_run = field(Some(step), "run");
+            if !index_run
+                .contains("cargo xtask index check updates/v1 --offline --no-base --min-days 10")
+            {
+                bad.push(format!(
+                    "{EXPIRY}: index check does not check updates/v1 offline without base at 10 days"
+                ));
+            }
+            if field(Some(step), "if") != "${{ !cancelled() }}" {
+                bad.push(format!(
+                    "{EXPIRY}: index check step does not run with `if: ${{{{ !cancelled() }}}}`"
+                ));
+            }
+            if field(Some(step), "continue-on-error") == "true"
+                || index_run.contains("|| true")
+                || index_run.contains("exit 0")
+            {
+                bad.push(format!("{EXPIRY}: index check step suppresses failure"));
+            }
+        }
+    }
     bad
 }
 
@@ -1327,6 +1363,26 @@ fn the_expiry_workflow_keeps_its_rules() {
             "          echo \"::stop-commands::$token\"\n",
             "",
             "with workflow commands on",
+        ),
+        (
+            "cargo xtask index check updates/v1 --offline --no-base --min-days 10",
+            "cargo xtask index check updates/v1 --offline --no-base",
+            "index check does not check updates/v1 offline without base at 10 days",
+        ),
+        (
+            "      - name: Check update index expiry\n        if: ${{ !cancelled() }}\n",
+            "      - name: Check update index expiry\n",
+            "index check step does not run with `if: ${{ !cancelled() }}`",
+        ),
+        (
+            "        run: cargo xtask index check updates/v1 --offline --no-base --min-days 10",
+            "        run: cargo xtask index check updates/v1 --offline --no-base --min-days 10 || true",
+            "index check step suppresses failure",
+        ),
+        (
+            "      - name: Check update index expiry\n",
+            "      - name: Check update index expiry\n        continue-on-error: true\n",
+            "index check step suppresses failure",
         ),
     ] {
         assert_found(mutated_file(EXPIRY, from, to, &[]), needle);

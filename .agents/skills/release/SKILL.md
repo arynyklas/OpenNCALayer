@@ -25,10 +25,11 @@ Authoritative procedure: `docs/dev/release.md`. Read the section you need; do no
 
 ## Pre-flight before handing commands to the maintainer
 
-1. Verify every exact `xtask` subcommand and flag against `--help` on the target commit; never write commands from memory.
-2. Confirm target branches/refs (`git ls-remote` / `git rev-parse`) and required local files or directories exist before citing them.
-3. Confirm the working tree is clean (`git status -sb`) and note required env vars (such as `GITHUB_TOKEN` / `gh auth token` for online `index check`).
-4. Present one concise summary plus exact copy-pasteable commands for the host shell.
+1. Run `cargo xtask release-handoff --version <version> [--channel stable|beta] [--keys <dir>] [--lab-dir <dir>] [--offline]` to verify GitHub release assets (including filename mismatches), `mac-smoke` / `vm-smoke` / `conformance` / CI gates, local repo hygiene, and emit the copy-pasteable PowerShell 5.1 handoff block.
+2. Verify every exact `xtask` subcommand and flag against `--help` on the target commit; never write commands from memory.
+3. Confirm target branches/refs (`git ls-remote` / `git rev-parse`) and required local files or directories exist before citing them.
+4. Confirm the working tree is clean (`git status -sb`) and note required env vars (such as `GITHUB_TOKEN` / `gh auth token` for online `index check`).
+5. Present one concise summary plus exact copy-pasteable commands for the host shell.
 
 ## What the maintainer does next (do not do it)
 
