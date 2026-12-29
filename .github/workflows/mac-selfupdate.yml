@@ -12,7 +12,8 @@ name: Mac self-update
 # the product only after 30 minutes to 24 hours, so the daemon is then restarted (what a
 # reboot does) to get the next check in 2-10 minutes; every restart is counted and printed.
 # It ends when the installed version is `to`, and then checks the log (`the update is healthy`
-# from -> to), that the daemon is the new version's and listens on 127.0.0.1:13579 only.
+# from -> to), that the daemon is the new version's and listens on 127.0.0.1:13579 only,
+# and, if `to` is signed, that its signature and notarization survived the update.
 # Every check is a line `PASS|FAIL <name> <detail>`; any FAIL, or the time running out, fails
 # the job. The logs of each runner are an artifact.
 #
@@ -271,6 +272,20 @@ jobs:
           all_logs | grep -F 'applying the update; exiting' | tail -n 1 > "$OUT/applying-line.txt"
           [ -s "$OUT/applying-line.txt" ]
           ck applying-line $? "$(cut -c1-200 "$OUT/applying-line.txt")"
+
+          # The linker signs every arm64 program ad hoc: only a signature with a team is ours.
+          team="$(codesign --display --verbose=2 "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+          case "$team" in
+            "" | "not set") res INFO app-signature "$TO is not signed" ;;
+            *)
+              codesign --verify --deep --strict --verbose=2 "$APP" > "$OUT/app-signature.txt" 2>&1
+              ck app-signature $? "team $team: $(tail -n 2 "$OUT/app-signature.txt")"
+              spctl --assess --verbose=2 --type execute "$APP" > "$OUT/app-gatekeeper.txt" 2>&1
+              ck app-gatekeeper $? "$(cat "$OUT/app-gatekeeper.txt")"
+              xcrun stapler validate "$APP" > "$OUT/app-ticket.txt" 2>&1
+              ck app-notarization-ticket $? "$(tail -n 1 "$OUT/app-ticket.txt")"
+              ;;
+          esac
 
           pid="$(listener_pid)"
           if [ -z "$pid" ]; then
