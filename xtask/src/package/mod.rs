@@ -39,7 +39,8 @@ use crate::index::{delta_package_name, full_package_name};
 pub const PACK_ID: &str = "OpenNCALayer";
 const PACK_TITLE: &str = "OpenNCALayer";
 const PACK_AUTHORS: &str = "OpenNCALayer contributors";
-/// The documents shipped next to the programs: `(source in workspace, destination file name)`.
+/// The documents shipped with the programs, next to them or, in the macOS app, in
+/// `Contents/Resources`: `(source in workspace, destination file name)`.
 const DOCS: [(&str, &str); 4] = [
     ("README.md", "README.md"),
     ("LICENSE", "LICENSE"),
@@ -66,26 +67,33 @@ fn vpk_pack(
     packages: &Path,
     extra: &[OsString],
 ) -> anyhow::Result<()> {
+    let mut command = vpk("pack", pack_dir, main_exe, version, packages);
+    command
+        .args(["--channel", channel, "--runtime", runtime])
+        .args(extra);
+    run(&mut command)
+}
+
+/// `vpk <subcommand>` of `pack_dir` (whose main program is `main_exe`) into `output`, with
+/// the names every package of ours has.
+fn vpk(
+    subcommand: &str,
+    pack_dir: &Path,
+    main_exe: &str,
+    version: &Version,
+    output: &Path,
+) -> Command {
     let mut command = Command::new(vpk_program());
     command
-        .args(["--skip-updates", "pack", "--packId", PACK_ID])
+        .args(["--skip-updates", subcommand, "--packId", PACK_ID])
         .arg("--packVersion")
         .arg(version.to_string())
         .args(["--packTitle", PACK_TITLE, "--packAuthors", PACK_AUTHORS])
         .arg("--packDir")
         .arg(pack_dir)
-        .args([
-            "--mainExe",
-            main_exe,
-            "--channel",
-            channel,
-            "--runtime",
-            runtime,
-        ])
-        .arg("--outputDir")
-        .arg(packages)
-        .args(extra);
-    run(&mut command)
+        .args(["--mainExe", main_exe, "--outputDir"])
+        .arg(output);
+    command
 }
 
 /// Runs `command`, failing on a nonzero exit.

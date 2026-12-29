@@ -1018,8 +1018,9 @@ jobs:
   # The macOS installer and update package as the release makes them (release.yml, flavor
   # osx, `cargo xtask package macos`): both architectures joined by lipo, packed by the pinned
   # vpk, the update package, the .app and the .pkg checked for both slices and for hosts
-  # x86_64 and arm64. Unsigned, nothing is published. Full runs only (main, nightly,
-  # `full-ci`).
+  # x86_64 and arm64. The .app is signed ad hoc, without a certificate: its signature must
+  # verify from every package it is installed from. Not notarized, nothing is published. Full
+  # runs only (main, nightly, `full-ci`).
   macos-universal:
     needs: [changes, fmt, privacy, prepare]
     if: needs.changes.outputs.full == 'true'
@@ -1062,7 +1063,9 @@ jobs:
         run: |
           dotnet tool install --tool-path "$RUNNER_TEMP/vpk" vpk --version "$VPK_VERSION"
           echo "$RUNNER_TEMP/vpk" >> "$GITHUB_PATH"
-      - name: Installer and update package (as release.yml, unsigned)
+      - name: Installer and update package (as release.yml, signed ad hoc)
+        env:
+          VPK_SIGN_APP_IDENTITY: "-"
         run: |
           version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
           cargo xtask package macos --bin "$BIN" --version "$version" --packages packages \

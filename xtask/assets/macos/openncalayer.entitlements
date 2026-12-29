@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The hardened runtime without exceptions: the programs hold signing keys. The wasm engine
+     is an interpreter (no JIT), only system libraries are loaded, and nothing is scripted
+     through Apple Events. vpk's own set would let DYLD_INSERT_LIBRARIES load foreign code. -->
+<plist version="1.0">
+<dict/>
+</plist>
