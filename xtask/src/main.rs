@@ -62,6 +62,12 @@ enum Command {
     /// (`openncalayer`, `oncl-cli`, `oncl-server`, `oncl-ui`): a test-only crate such as
     /// `oncl-pki-testing` (the NCA service doubles) or any `testing` feature.
     CheckReleaseFeatures,
+    /// Read-only release pre-flight audit and PowerShell 5.1 handoff block generator:
+    /// checks GitHub release assets, `mac-smoke` / `vm-smoke` / `conformance` / `ci.yml` gates,
+    /// `updates/v<ver>` branch readiness, and local repository hygiene without signing,
+    /// committing, pushing, or publishing. Exits 0 on READY or blocker-free OFFLINE, and 1 on
+    /// BLOCKED or errors (stdout still receives the full text or pure valid `--json` report).
+    ReleaseHandoff(xtask::release_handoff::Args),
     /// SDK delivery evidence: dependency closure, packaged-sources consumer smoke, licence
     /// inventory (docs/dev/sdk.md).
     Sdk {
@@ -389,6 +395,9 @@ enum IndexCommand {
         /// `stable` version (`beta` is not gated).
         #[arg(long, conflicts_with = "offline")]
         conformance: bool,
+        /// Fail if any checked channel index expires in fewer than this many days.
+        #[arg(long)]
+        min_days: Option<u64>,
     },
 }
 
@@ -993,6 +1002,9 @@ fn main() -> anyhow::Result<()> {
         Command::CheckReleaseFeatures => {
             xtask::release_features::run(&oncl_testkit::workspace_root())
         }
+        Command::ReleaseHandoff(args) => {
+            xtask::release_handoff::run(&oncl_testkit::workspace_root(), args)
+        }
         Command::Sdk { command } => {
             xtask::sdk_delivery::run(&oncl_testkit::workspace_root(), command)
         }
@@ -1141,25 +1153,28 @@ fn main() -> anyhow::Result<()> {
                     no_base,
                     vm_smoke,
                     conformance,
+                    min_days,
                 },
         } => {
             let github = xtask::index::GitHub::new();
             let remote: Option<&dyn xtask::index::Remote> =
                 if offline { None } else { Some(&github) };
+            let now = OffsetDateTime::now_utc();
             let options = xtask::index::CheckOptions {
                 base: (!no_base).then_some(base.as_str()),
                 vm_smoke,
                 conformance,
-                now: OffsetDateTime::now_utc(),
+                now,
             };
-            let all = xtask::index::check(&dir, &options, remote)?;
+            let all = xtask::index::check_with_min_days(&dir, &options, remote, min_days)?;
             if all.is_empty() {
                 println!("{}: no index is published yet", dir.display());
             }
             for checked in all {
                 let versions: Vec<_> = checked.new_versions.iter().map(|v| v.to_string()).collect();
+                let left = xtask::index::format_remaining(checked.expires - now);
                 println!(
-                    "{}: seq {} (base {}), new versions: {}",
+                    "{}: seq {} (base {}), new versions: {}, expires {} ({left} left)",
                     checked.channel,
                     checked.seq,
                     checked
@@ -1169,7 +1184,8 @@ fn main() -> anyhow::Result<()> {
                         "none".to_owned()
                     } else {
                         versions.join(", ")
-                    }
+                    },
+                    xtask::tuf::show_time(checked.expires),
                 );
             }
             if offline {
@@ -1263,6 +1279,26 @@ mod tests {
                     offline: true,
                     vm_smoke: false,
                     conformance: false,
+                    min_days: None,
+                    ..
+                }
+            })
+        ));
+        assert!(matches!(
+            parse(&[
+                "index",
+                "check",
+                "updates/v1",
+                "--offline",
+                "--no-base",
+                "--min-days",
+                "7"
+            ]),
+            Ok(Command::Index {
+                command: IndexCommand::Check {
+                    offline: true,
+                    no_base: true,
+                    min_days: Some(7),
                     ..
                 }
             })
@@ -1280,6 +1316,7 @@ mod tests {
                     offline: false,
                     vm_smoke: true,
                     conformance: true,
+                    min_days: None,
                     ..
                 }
             })
@@ -1287,6 +1324,7 @@ mod tests {
         for args in [
             &["index", "check", "updates/v1", "--offline", "--vm-smoke"][..],
             &["index", "check", "updates/v1", "--offline", "--conformance"],
+            &["index", "check", "updates/v1", "--min-days", "-1"],
             &[
                 "index",
                 "add",
@@ -1311,6 +1349,46 @@ mod tests {
             ],
         ] {
             assert!(parse(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn release_handoff_command_parses() {
+        assert!(matches!(
+            parse(&["release-handoff", "--version", "0.1.4", "--offline"]),
+            Ok(Command::ReleaseHandoff(args))
+                if args.version.to_string() == "0.1.4"
+                    && args.channel == Channel::Stable
+                    && args.offline
+                    && !args.json
+        ));
+        assert!(matches!(
+            parse(&[
+                "release-handoff",
+                "--version",
+                "v0.1.5-beta.1",
+                "--channel",
+                "beta",
+                "--json"
+            ]),
+            Ok(Command::ReleaseHandoff(args))
+                if args.version.to_string() == "0.1.5-beta.1"
+                    && args.channel == Channel::Beta
+                    && args.json
+        ));
+        for bad in [
+            &["release-handoff"][..],
+            &["release-handoff", "--version", "0.1.4; calc"],
+            &[
+                "release-handoff",
+                "--version",
+                "0.1.4",
+                "--channel",
+                "nightly",
+            ],
+            &["release-handoff", "--version", "0.1.4", "--repo", "bad"],
+        ] {
+            assert!(parse(bad).is_err(), "{bad:?}");
         }
     }
 }

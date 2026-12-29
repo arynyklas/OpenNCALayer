@@ -26,6 +26,7 @@ pub mod privacy;
 pub mod publishers;
 pub mod registry;
 pub mod release_features;
+pub mod release_handoff;
 pub mod sdk_delivery;
 pub mod token_emu;
 pub mod tuf;

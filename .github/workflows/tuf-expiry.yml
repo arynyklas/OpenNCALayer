@@ -16,6 +16,12 @@ name: TUF expiry
 # annotations of the run, which stays green): the publisher signs a new one, and an expiring
 # role does not stop the publication. Other findings about the publishers are errors and fail
 # this run, as they stop the publication by Pages (it signs nothing over a role that fails).
+#
+# The same run also checks `updates/v1/*.json` (`cargo xtask index check updates/v1 --offline
+# --no-base --min-days 10`): each channel index has its own 30-day validity independent of
+# TUF targets (updating `beta.json` renews targets without renewing `stable.json`), so an
+# index expiring in less than 10 days (matching the 10-day lead time for TUF targets on this
+# weekly schedule) fails the run even when TUF metadata is fresh.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -57,3 +63,6 @@ jobs:
             esac
           done < "$RUNNER_TEMP/expiry.log"
           exit "$status"
+      - name: Check update index expiry
+        if: ${{ !cancelled() }}
+        run: cargo xtask index check updates/v1 --offline --no-base --min-days 10
