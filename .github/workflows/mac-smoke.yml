@@ -14,9 +14,11 @@ name: Mac smoke
 # (`workflow_dispatch`, input `tag`). A pre-release is a draft until the maintainer
 # publishes it, and a draft is not readable with this read-only token: the `.pkg` then comes
 # from the artifact of the Release run (`release-packages-osx`), and is checked against its
-# build provenance attestation instead of `SHA256SUMS`. The installer is unsigned and not
-# notarized, and it is installed from the command line: Gatekeeper, which a download in a
-# browser meets, is not exercised here.
+# build provenance attestation instead of `SHA256SUMS`. If the release is signed (Apple's
+# secrets of release.yml), the signatures and the notarization of the `.pkg` and of the
+# installed app are checked, and what Gatekeeper would say of them (`spctl`); an unsigned
+# release is only noted. The `.pkg` is installed from the command line, so the Gatekeeper
+# window, which a download in a browser meets, is not exercised here.
 #
 # No secrets and no write permissions. Third-party actions are pinned to a commit, with the
 # release tag in a comment.
@@ -164,7 +166,18 @@ jobs:
           fi
           gh attestation verify "$DL/$PKG" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" > "$OUT/attestation.log" 2>&1
           ck provenance-attestation $? "gh attestation verify: $(tail -n 3 "$OUT/attestation.log")"
-          res INFO pkg-signature "$(pkgutil --check-signature "$DL/$PKG" 2>&1)"
+          # An unsigned release is legitimate; a signed one must be signed and notarized whole.
+          if pkgutil --check-signature "$DL/$PKG" > "$OUT/pkg-signature.txt" 2>&1; then
+            signed_pkg=true
+            res PASS pkg-signature "$(cat "$OUT/pkg-signature.txt")"
+            spctl --assess --verbose=2 --type install "$DL/$PKG" > "$OUT/pkg-gatekeeper.txt" 2>&1
+            ck pkg-gatekeeper $? "$(cat "$OUT/pkg-gatekeeper.txt")"
+            xcrun stapler validate "$DL/$PKG" > "$OUT/pkg-ticket.txt" 2>&1
+            ck pkg-notarization-ticket $? "$(tail -n 1 "$OUT/pkg-ticket.txt")"
+          else
+            signed_pkg=false
+            res INFO pkg-signature "not signed: $(cat "$OUT/pkg-signature.txt")"
+          fi
           pkgutil --payload-files "$DL/$PKG" > "$OUT/payload.txt" 2>&1
           grep -q 'OpenNCALayer.app/Contents/MacOS/openncalayer$' "$OUT/payload.txt"
           ck pkg-payload $? "OpenNCALayer.app/Contents/MacOS/openncalayer in the payload"
@@ -189,6 +202,19 @@ jobs:
           res PASS app-installed "$APP"
           EXE="$APP/Contents/MacOS/openncalayer"
           NMH="$APP/Contents/MacOS/nmhost"
+          # The linker signs every arm64 program ad hoc: only a signature with a team is ours.
+          team="$(codesign --display --verbose=2 "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+          case "$team" in "" | "not set") signed_app=false ;; *) signed_app=true ;; esac
+          [ "$signed_app" = "$signed_pkg" ]
+          ck app-signed-as-pkg $? "app signed: $signed_app, .pkg signed: $signed_pkg"
+          if [ "$signed_app" = true ]; then
+            codesign --verify --deep --strict --verbose=2 "$APP" > "$OUT/app-signature.txt" 2>&1
+            ck app-signature $? "team $team: $(tail -n 2 "$OUT/app-signature.txt")"
+            spctl --assess --verbose=2 --type execute "$APP" > "$OUT/app-gatekeeper.txt" 2>&1
+            ck app-gatekeeper $? "$(cat "$OUT/app-gatekeeper.txt")"
+            xcrun stapler validate "$APP" > "$OUT/app-ticket.txt" 2>&1
+            ck app-notarization-ticket $? "$(tail -n 1 "$OUT/app-ticket.txt")"
+          fi
           # `.pkg` ends with `open <app>`: give the app a moment, then stop it; it runs
           # without a certificate, and the checks below start the daemon themselves.
           sleep 8

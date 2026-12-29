@@ -19,11 +19,13 @@ name: Release
 # Authenticode through SignPath (secret SIGNPATH_API_TOKEN, variables
 # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG) signs
 # openncalayer.exe and nmhost.exe of the archive and the package, then each `Setup.exe`
-# (the app-local DLLs of the Windows 7 builds stay unsigned); Apple signing and notarization
-# (secrets APPLE_CERTIFICATE_P12 (base64), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGN_IDENTITY,
-# APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD) covers the macOS `.app` of the package, the
-# `.zip` and the `.pkg`; the `.pkg` itself is signed and notarized only with the "Developer
-# ID Installer" identity in APPLE_INSTALL_IDENTITY too. The macOS archive stays unsigned.
+# (the app-local DLLs of the Windows 7 builds stay unsigned). Apple signing and notarization
+# (secrets of the environment `apple-signing`: APPLE_CERTIFICATE_P12 (base64, the "Developer
+# ID Application" and "Developer ID Installer" identities), APPLE_CERTIFICATE_PASSWORD,
+# APPLE_SIGN_IDENTITY, APPLE_INSTALL_IDENTITY, APPLE_API_KEY_P8, APPLE_API_KEY_ID,
+# APPLE_API_ISSUER_ID) covers the macOS `.app` of the update package, the `.zip` and the
+# `.pkg`, and the `.pkg` itself: all of the secrets or none, a part of them fails the job.
+# The macOS archive stays unsigned.
 #
 # The Firefox xpi of a release (a tag without a suffix) is signed by addons.mozilla.org as an
 # unlisted add-on (secrets AMO_JWT_ISSUER and AMO_JWT_SECRET; the add-on is only signed,
@@ -133,7 +135,10 @@ jobs:
             win7: x86
             flavor: win7-x86
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.win7 && 90 || 60 }}
+    # macOS waits for Apple's notary service twice (the app, the .pkg).
+    timeout-minutes: ${{ matrix.win7 && 90 || matrix.flavor == 'osx' && 120 || 60 }}
+    # Only the macOS job gets the Apple secrets; an empty name is no environment.
+    environment: ${{ matrix.flavor == 'osx' && 'apple-signing' || '' }}
     # `actions: read` for SignPath: its `github-token` reads the job details and downloads
     # the unsigned artifact, "Requires the `action:read` and `content:read` permissions"
     # (docs.signpath.io/trusted-build-systems/github, input `github-token`, action v3).
@@ -149,8 +154,8 @@ jobs:
       ARCHIVE: ${{ matrix.win7 && format('win7-{0}', matrix.win7) || matrix.target }}
       # Only whether the signing secrets exist: the secrets reach their signing steps alone.
       SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != '' }}
-      APPLE_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_SIGN_IDENTITY != '' && secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
-      APPLE_PKG_SIGNING: ${{ secrets.APPLE_INSTALL_IDENTITY != '' }}
+      APPLE_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_SIGN_IDENTITY != '' && secrets.APPLE_INSTALL_IDENTITY != '' && secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' }}
+      APPLE_SECRETS: ${{ secrets.APPLE_CERTIFICATE_P12 != '' || secrets.APPLE_CERTIFICATE_PASSWORD != '' || secrets.APPLE_SIGN_IDENTITY != '' || secrets.APPLE_INSTALL_IDENTITY != '' || secrets.APPLE_API_KEY_P8 != '' || secrets.APPLE_API_KEY_ID != '' || secrets.APPLE_API_ISSUER_ID != '' }}
       # The built-in modules of the `builtins` job, embedded as they are.
       ONCL_BUILTINS_DIR: ${{ github.workspace }}/target/builtins
     steps:
@@ -321,23 +326,36 @@ jobs:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_INSTALL_IDENTITY: ${{ secrets.APPLE_INSTALL_IDENTITY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
+          certificates="$RUNNER_TEMP/signing.p12"
+          api_key="$RUNNER_TEMP/notary.p8"
+          umask 077
+          trap 'rm -f "$certificates" "$api_key"' EXIT
           password="$(openssl rand -hex 24)"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
-          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" \
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$certificates"
+          security import "$certificates" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" \
             -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild
-          rm "$RUNNER_TEMP/signing.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
-          xcrun notarytool store-credentials openncalayer --apple-id "$APPLE_ID" \
-            --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --keychain "$keychain"
+          # Both identities, with their keys: a missing one is told here, not by codesign later.
+          identities="$(security find-identity -v "$keychain")"
+          for name in APPLE_SIGN_IDENTITY APPLE_INSTALL_IDENTITY; do
+            if [[ "$identities" != *"${!name}"* ]]; then
+              echo "::error::APPLE_CERTIFICATE_P12 has no valid identity (certificate and key) named by $name"
+              exit 1
+            fi
+          done
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$api_key"
+          xcrun notarytool store-credentials openncalayer --key "$api_key" \
+            --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --keychain "$keychain"
           # `vpk pack` reads these: it signs the app bundle and notarizes it; `cargo xtask
           # package macos` takes the keychain and the profile for the .pkg.
           {
@@ -345,9 +363,13 @@ jobs:
             echo "VPK_NOTARY_PROFILE=openncalayer"
             echo "VPK_SIGN_APP_IDENTITY=$APPLE_SIGN_IDENTITY"
           } >> "$GITHUB_ENV"
-      - name: Apple notarization skipped
+      - name: Apple signing skipped
         if: runner.os == 'macOS' && env.APPLE_SIGNING != 'true'
         run: |
+          if [ "$APPLE_SECRETS" = true ]; then
+            echo "::error::only a part of the APPLE_* secrets is set: see the header of release.yml"
+            exit 1
+          fi
           echo "::notice::Apple signing is not configured (secrets APPLE_*): the $FLAVOR .app, .zip and .pkg are not signed or notarized"
       # vpk makes the AppImage's file system with mksquashfs.
       # apt fails fast and retries (30 s network timeouts, 3 retries) within 10 minutes.
@@ -377,11 +399,9 @@ jobs:
               ;;
             macOS)
               signing=()
-              if [ "$APPLE_SIGNING" = true ] && [ "$APPLE_PKG_SIGNING" = true ]; then
+              if [ "$APPLE_SIGNING" = true ]; then
                 signing=(--install-identity "$APPLE_INSTALL_IDENTITY" --keychain "$VPK_KEYCHAIN" \
                   --notary-profile "$VPK_NOTARY_PROFILE")
-              else
-                echo "::notice::the .pkg is not signed or notarized: it needs the secret APPLE_INSTALL_IDENTITY besides the Apple signing secrets"
               fi
               cargo xtask package macos --bin "$BIN" "${common[@]}" "${signing[@]}"
               ;;
