@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "manifest": {
-    "sha256": "bace21cfcd508ada7879a161d9175fd5cf472b510af90a8d8c496753382c4cf4",
-    "size": 34374,
+    "sha256": "2ebe294ecbf10f168f4d56388e714938c8197e0f6dfc5849ea6e0755a6c79d4b",
+    "size": 35073,
     "version": "1.4",
     "info": " NCALayer жоспар бойынша жаңартылады.\nПлановое обновление сертификатов подписи NCALayer.",
     "updurl": "http://crl.pki.gov.kz/updates/ncalayer.der",
@@ -90,7 +90,7 @@
       "not_before": "2024-10-10T06:14:03Z",
       "not_after": "2027-10-10T06:14:03Z"
     },
-    "signing_time": "2026-12-21T04:53:07Z",
+    "signing_time": "2026-12-29T12:08:27Z",
     "extra": {}
   },
   "bundles": {
@@ -637,6 +637,22 @@
       "fetch": "unreachable",
       "jar": null,
       "signer_matches": null
+    },
+    "kz.novator.signer": {
+      "name": "NovatorSigner",
+      "version": "1.0",
+      "required": false,
+      "hidden": false,
+      "banned": false,
+      "info": "Novator Создание CMS подписи с дополнительными параметрами список подписываемых файлов и OCSP квитанцией. Добавлен 29.12.2026",
+      "url": "https://wiki.nova-tor.kz/media/2fef946bbde6e9e2bc20.jar",
+      "hash": "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3",
+      "csernum": "00b5c132cfb7e5a209",
+      "chash": "29ecb445f1e1663a9fcf301967765bcb1ef7699adc81fd523afee45cbbe8117f",
+      "extra": {},
+      "fetch": "ok",
+      "jar": "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3",
+      "signer_matches": true
     },
     "kz.qiwi.osgi.SecurityUtils": {
       "name": "Модуль СФД (QIWI)",
@@ -553762,6 +553778,63 @@
           "TECH_ERROR"
         ],
         "urls": [],
+        "ports": []
+      },
+      "libraries": {},
+      "natives": {},
+      "keystores": {},
+      "embedded_manifests": {}
+    },
+    "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3": {
+      "size": 40441,
+      "symname": "kz.novator.signer",
+      "version": "1.0.0",
+      "entries": 20,
+      "content_sha256": "4a38d780c244fac84b807dfb2b209fc3bf4ac1b1dc62bda513535b1d430fcf37",
+      "manifest_mf": {
+        "Bundle-Activator": "kz.novator.signer.Activator",
+        "Bundle-Name": "Novator",
+        "Bundle-SymbolicName": "kz.novator.signer",
+        "Bundle-Version": "1.0.0",
+        "Implementation-Version": "1.0.0",
+        "Import-Package": "org.osgi.framework,org.osgi.util.tracker,org.osgi.service.log,org.json,kz.gov.pki.osgi.layer.api,kz.gov.pki.kalkan.asn1,kz.gov.pki.kalkan.asn1.cms,kz.gov.pki.kalkan.asn1.pkcs,kz.gov.pki.kalkan.asn1.x509,kz.gov.pki.kalkan.asn1.knca,kz.gov.pki.kalkan.jce.provider.cms,kz.gov.pki.kalkan.ocsp,kz.gov.pki.kalkan.tsp,javax.swing,javax.swing.border"
+      },
+      "signers": {
+        "META-INF/NOVATOR-.RSA": {
+          "serial": "00b5c132cfb7e5a209",
+          "sha256": "29ecb445f1e1663a9fcf301967765bcb1ef7699adc81fd523afee45cbbe8117f",
+          "subject": "CN=Novator NCALayer module (self-signed test),O=ZGK-KZ LLP,C=KZ"
+        }
+      },
+      "api": {
+        "classes": {
+          "kz.novator.signer.Activator": {
+            "kind": "class",
+            "super_name": "java.lang.Object",
+            "interfaces": [
+              "org.osgi.framework.BundleActivator"
+            ],
+            "methods": [
+              "<init>()V",
+              "start(Lorg/osgi/framework/BundleContext;)V",
+              "stop(Lorg/osgi/framework/BundleContext;)V"
+            ],
+            "fields": [
+              "MODULE_NAME:Ljava/lang/String;"
+            ]
+          }
+        },
+        "ncalayer_methods": [],
+        "names": [
+          "dd.MM.yyyy",
+          "kz.gov.pki.knca.basics",
+          "kz.novator.signer",
+          "kz.novator.signer.tspUrl"
+        ],
+        "error_codes": [],
+        "urls": [
+          "http://tsp.pki.gov.kz"
+        ],
         "ports": []
       },
       "libraries": {},

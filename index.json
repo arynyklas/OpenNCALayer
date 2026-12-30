@@ -288,6 +288,35 @@
           "label": "upstream-plugin"
         }
       ]
+    },
+    {
+      "id": "2026-12-30-1.4-61471cba",
+      "date": "2026-12-30",
+      "observed": "2026-12-30T06:55:57.5545578Z",
+      "version": "1.4",
+      "key8": "61471cba",
+      "path": "history/2026-12-30-1.4-61471cba/",
+      "kind": "change",
+      "summary": {
+        "core": [],
+        "plugins": [
+          {
+            "symname": "kz.novator.signer",
+            "from": null,
+            "to": "1.0",
+            "change": "added"
+          }
+        ],
+        "distributions": [],
+        "notes": []
+      },
+      "issues": [
+        {
+          "key": "plugin:kz.novator.signer:1.0",
+          "number": 194,
+          "label": "upstream-plugin"
+        }
+      ]
     }
   ]
 }

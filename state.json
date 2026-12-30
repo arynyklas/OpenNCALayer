@@ -375,6 +375,17 @@
       "failures": 3,
       "status": "gone"
     },
+    "bundle:kz.novator.signer": {
+      "url": "https://wiki.nova-tor.kz/media/2fef946bbde6e9e2bc20.jar",
+      "size": null,
+      "etag": null,
+      "last_modified": null,
+      "sha256": "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3",
+      "published_sha1": null,
+      "manifest_hash": "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3",
+      "failures": 0,
+      "status": "ok"
+    },
     "bundle:kz.qiwi.osgi.SecurityUtils": {
       "url": "https://arm.osfd.kz/misc/SecurityUtils-1.3.jar",
       "size": null,
@@ -597,10 +608,10 @@
     },
     "manifest": {
       "url": "https://crl.pki.gov.kz/updates/ncalayer.der",
-      "size": 34374,
+      "size": 35073,
       "etag": null,
       "last_modified": null,
-      "sha256": "bace21cfcd508ada7879a161d9175fd5cf472b510af90a8d8c496753382c4cf4",
+      "sha256": "2ebe294ecbf10f168f4d56388e714938c8197e0f6dfc5849ea6e0755a6c79d4b",
       "published_sha1": null,
       "manifest_hash": null,
       "failures": 0,

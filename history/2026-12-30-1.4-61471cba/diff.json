@@ -1,0 +1,39 @@
+{
+  "baseline": false,
+  "manifest": {
+    "version": null,
+    "info": null,
+    "updurl": null,
+    "syspkgs": {
+      "added": [],
+      "removed": []
+    },
+    "disturls": [],
+    "signer": null,
+    "extra": {},
+    "resigned_only": false
+  },
+  "core": {},
+  "plugins": {
+    "kz.novator.signer": {
+      "added": {
+        "name": "NovatorSigner",
+        "version": "1.0",
+        "required": false,
+        "hidden": false,
+        "banned": false,
+        "info": "Novator Создание CMS подписи с дополнительными параметрами список подписываемых файлов и OCSP квитанцией. Добавлен 29.12.2026",
+        "url": "https://wiki.nova-tor.kz/media/2fef946bbde6e9e2bc20.jar",
+        "hash": "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3",
+        "csernum": "00b5c132cfb7e5a209",
+        "chash": "29ecb445f1e1663a9fcf301967765bcb1ef7699adc81fd523afee45cbbe8117f",
+        "extra": {},
+        "fetch": "ok",
+        "jar": "2fef946bbde6e9e2bc20abf58565d64cd46696bd42f9720898b72c62f11146c3",
+        "signer_matches": true
+      }
+    }
+  },
+  "distributions": {},
+  "notes": []
+}

@@ -1,0 +1,11 @@
+[
+  {
+    "change": "added",
+    "id": "bundle:kz.novator.signer"
+  },
+  {
+    "change": "modified",
+    "id": "manifest",
+    "reason": "content"
+  }
+]
